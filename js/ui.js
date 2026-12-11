@@ -25,7 +25,7 @@ function applyTheme(theme){
 function initTheme(){
   let t = null;
   try { t = localStorage.getItem("gw_theme"); } catch(e){}
-  applyTheme(t || null);
+  applyTheme(t || systemTheme());
   $$("[id^='theme-btn']").forEach(b => b.addEventListener("click", () => {
     const next = currentTheme() === "dark" ? "light" : "dark";
     applyTheme(next);
