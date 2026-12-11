@@ -27,7 +27,8 @@ const Live = (() => {
   const S = {
     idx: -1, resolvedIdx: -1, phase: "",
     assets: START_ASSETS, correct: 0, streak: 0, shield: false, dbl: false,
-    pendingPowerup: null, topicStats: {}, invested: {}, eventShown: {}, lastRank: 0, ended: false
+    pendingPowerup: null, topicStats: {}, invested: {}, eventShown: {}, lastRank: 0, ended: false,
+    newsApplied: {}
   };
 
   const E = id => document.getElementById(id);
@@ -145,6 +146,8 @@ const Live = (() => {
       const n = E("t-view-" + v);
       if (n) n.classList.toggle("hidden", v !== which);
     });
+    const sec = E("screen-teacher");
+    if (sec) sec.classList.toggle("live-mode", which === "live");
     if (which !== "edit") editing = false;
   }
 
@@ -205,6 +208,7 @@ const Live = (() => {
     if (driverTimer) clearInterval(driverTimer);
     driverTimer = setInterval(() => {
       if (role !== "teacher" || !state) return;
+      renderTeacherTimer();
       if (state.status !== "playing") return;
       const now = Date.now();
       const dl = Number(state.deadline || 0);
@@ -213,10 +217,44 @@ const Live = (() => {
         const list = listStudents();
         const allAnswered = list.length > 0 && list.every(s => Number(s.answeredIdx) === Number(state.idx));
         if (now >= dl || (allAnswered && elapsed >= MIN_QUESTION_SECONDS * 1000)) advance("auto");
+      } else if (state.phase === "explain"){
+        /* 해설 단계는 자동 넘김 없음 — 강사가 보충 설명할 시간을 보장 */
+        return;
       } else if (dl && now >= dl){
         advance("auto");
       }
     }, 400);
+  }
+
+  /* ---------- 강사 타이머 표시 (매초 실시간) ---------- */
+  const PHASE_SECONDS = {
+    question: QUESTION_SECONDS, explain: 0, powerup: POWERUP_SECONDS,
+    invest: INVEST_SECONDS, event: EVENT_SECONDS, news: NEWS_SECONDS
+  };
+  const PHASE_TIMER_LABEL = {
+    question: "남은 시간 ", explain: "", powerup: "파워업 선택 ",
+    invest: "투자 선택 ", event: "이벤트 카드 ", news: "속보 뉴스 "
+  };
+
+  function renderTeacherTimer(){
+    if (role !== "teacher" || !state) return;
+    const bar = E("t-timer"), fill = E("t-timer-fill"), txt = E("t-timer-txt");
+    if (!bar || !fill || !txt) return;
+    const phase = state.phase;
+    if (phase === "explain" || phase === "lobby" || phase === "end"){
+      bar.classList.add("hidden");
+      txt.classList.remove("low");
+      txt.textContent = phase === "explain" ? "해설 확인 중 · 강사가 '다음으로'를 누를 때까지 진행" : "";
+      return;
+    }
+    bar.classList.remove("hidden");
+    const total = PHASE_SECONDS[phase] || QUESTION_SECONDS;
+    const left = Math.max(0, Math.ceil((Number(state.deadline || 0) - Date.now()) / 1000));
+    fill.style.width = Math.min(100, Math.max(0, left / total * 100)) + "%";
+    const low = left <= (phase === "question" ? 10 : 3);
+    bar.classList.toggle("low", low);
+    txt.textContent = (PHASE_TIMER_LABEL[phase] || "남은 시간 ") + left + "초";
+    txt.classList.toggle("low", low);
   }
 
   function setState(patch){
@@ -250,19 +288,69 @@ const Live = (() => {
         }
         return;
       }
-      setState({ phase: "explain", deadline: now + EXPLAIN_SECONDS * 1000 });
+      /* 해설은 자동 넘김 없음(deadline 0) — 강사가 직접 다음으로 */
+      setState({ phase: "explain", deadline: 0 });
     } else if (s.phase === "explain"){
       if (anyPowerupEligible()) setState({ phase: "powerup", deadline: now + POWERUP_SECONDS * 1000 });
-      else if (INVEST_IDX.includes(Number(s.idx))) setState({ phase: "invest", deadline: now + INVEST_SECONDS * 1000 });
-      else nextQuestion();
+      else afterPowerupPhase();
     } else if (s.phase === "powerup"){
-      if (INVEST_IDX.includes(Number(s.idx))) setState({ phase: "invest", deadline: now + INVEST_SECONDS * 1000 });
-      else nextQuestion();
+      afterPowerupPhase();
+    } else if (s.phase === "news"){
+      afterNewsPhase();
     } else if (s.phase === "invest"){
-      setState({ phase: "event", deadline: now + EVENT_SECONDS * 1000 });
+      if (investorCount() > 0) setState({ phase: "event", deadline: now + EVENT_SECONDS * 1000 });
+      else nextQuestion();
     } else if (s.phase === "event"){
       nextQuestion();
     }
+  }
+
+  /* ---------- 📰 속보 뉴스 ---------- */
+  function investorCount(onlyKind){
+    return listStudents().filter(s => {
+      const kinds = Object.keys(s.invests || {}).map(k => (s.invests[k] || {}).kind).filter(k => k && k !== "skip");
+      return onlyKind ? kinds.includes(onlyKind) : kinds.length > 0;
+    }).length;
+  }
+
+  function pendingNewsSource(){
+    if (!state || !state.newsPlan) return null;
+    const idx = Number(state.idx);
+    const src = newsSourceAt(state.newsPlan, idx);
+    if (src == null) return null;
+    if (state.news && Number(state.news.turn) === idx) return null;   // 이미 발동
+    return src;
+  }
+
+  /* 해당 투자 시점에 가장 많이 고른 자산의 뉴스를 띄운다(없으면 무작위 자산) */
+  function buildNews(srcIdx){
+    const counts = {};
+    listStudents().forEach(s => {
+      const iv = s.invests && s.invests[srcIdx];
+      const k = (iv && iv.kind) ? iv.kind : "skip";
+      counts[k] = (counts[k] || 0) + 1;
+    });
+    const assets = ["stock", "deposit", "realestate"];
+    let pick = assets[Math.floor(Math.random() * assets.length)], best = 0;
+    assets.forEach(a => { if ((counts[a] || 0) > best){ best = counts[a]; pick = a; } });
+    const item = newsItem(pick);
+    return { turn: Number(state.idx), srcIdx: srcIdx, asset: pick, t: item.t, x: item.x, d: Number(item.d) || 0, at: Date.now() };
+  }
+
+  function afterPowerupPhase(){
+    const now = Date.now();
+    const src = pendingNewsSource();
+    if (src != null){
+      setState({ phase: "news", deadline: now + NEWS_SECONDS * 1000, news: buildNews(src) });
+      return;
+    }
+    afterNewsPhase();
+  }
+
+  function afterNewsPhase(){
+    const now = Date.now();
+    if (INVEST_IDX.includes(Number(state.idx))) setState({ phase: "invest", deadline: now + INVEST_SECONDS * 1000 });
+    else nextQuestion();
   }
 
   function startRace(){
@@ -273,7 +361,8 @@ const Live = (() => {
     const now = Date.now();
     refs.state.update({
       status: "playing", phase: "question", idx: 0, qCount: questions.length,
-      questionStartedAt: now, deadline: now + QUESTION_SECONDS * 1000, startedAt: now, endedAt: 0
+      questionStartedAt: now, deadline: now + QUESTION_SECONDS * 1000, startedAt: now, endedAt: 0,
+      newsPlan: buildNewsPlan(INVEST_IDX, questions.length), news: null
     });
     showTeacherView("live");
   }
@@ -296,13 +385,14 @@ const Live = (() => {
       upd["students/" + k + "/answers"] = null;
       upd["students/" + k + "/invests"] = null;
       upd["students/" + k + "/events"] = null;
+      upd["students/" + k + "/news"] = null;
     });
     return upd;
   }
 
   function backToLobby(){
     const now = Date.now();
-    setState({ status: "lobby", phase: "lobby", idx: 0, deadline: 0, questionStartedAt: 0, startedAt: 0, endedAt: 0 });
+    setState({ status: "lobby", phase: "lobby", idx: 0, deadline: 0, questionStartedAt: 0, startedAt: 0, endedAt: 0, news: null, newsPlan: null });
     roomRef.update(resetScores());
     showTeacherView("lobby");
   }
@@ -312,15 +402,16 @@ const Live = (() => {
     roomRef.update(Object.assign(resetScores(), {
       "state/status": "playing", "state/phase": "question", "state/idx": 0,
       "state/qCount": questions.length, "state/questionStartedAt": now,
-      "state/deadline": now + QUESTION_SECONDS * 1000, "state/startedAt": now, "state/endedAt": 0
+      "state/deadline": now + QUESTION_SECONDS * 1000, "state/startedAt": now, "state/endedAt": 0,
+      "state/newsPlan": buildNewsPlan(INVEST_IDX, questions.length), "state/news": null
     }));
     showTeacherView("live");
   }
 
   /* ============================ 강사: 진행 화면 렌더 ============================ */
   const PHASE_LABEL = {
-    lobby: "대기", question: "문제 진행", explain: "해설 공개", powerup: "파워업 선택",
-    invest: "투자 선택", event: "이벤트 카드", end: "종료"
+    lobby: "대기", question: "문제 진행", explain: "해설 공개(수동)", powerup: "파워업 선택",
+    invest: "투자 선택", event: "이벤트 카드", news: "📰 속보 뉴스", end: "종료"
   };
 
   function renderTeacherLive(){
@@ -342,6 +433,17 @@ const Live = (() => {
     E("t-answered").textContent = "제출 " + answered.length + " / " + list.length + "명" + (answered.length ? " · 정답 " + correct + "명" : "");
     const prog = E("t-progress");
     if (prog) prog.style.width = Math.round((Number(s.idx) + (s.phase === "question" ? 0 : 1)) / Math.max(1, Number(s.qCount)) * 100) + "%";
+    renderTeacherTimer();
+    /* 속보 단계 — 강의 화면(프로젝터)에도 헤드라인 노출 */
+    const nb = E("t-news-banner");
+    if (nb){
+      const show = s.phase === "news" && s.news;
+      nb.classList.toggle("hidden", !show);
+      if (show){
+        nb.textContent = "📰 속보 — " + s.news.t + " · " + ASSET_NAME[s.news.asset] + " 투자자 " +
+          (Number(s.news.d) === 0 ? "변동 없음" : fmtSigned(Number(s.news.d))) + " · 다른 자산·건너뛰기 0원";
+      }
+    }
 
     if (q){
       E("t-q-tag").textContent = q.topic + " · " + (q.type === "short" ? "단답" : "객관식");
@@ -387,11 +489,14 @@ const Live = (() => {
           : "30초 타이머가 끝나면 자동으로 넘어갑니다.";
       }
     } else if (s.phase === "explain"){
-      btn.textContent = INVEST_IDX.includes(Number(s.idx)) ? "투자 단계로 →" : "다음 문제로 →";
-      hint.textContent = "해설 " + EXPLAIN_SECONDS + "초 후 자동 진행";
+      btn.textContent = nextLabelAfterExplain();
+      hint.textContent = "해설 확인 중 · 보충 설명을 마치면 직접 넘기세요";
     } else if (s.phase === "powerup"){
-      btn.textContent = INVEST_IDX.includes(Number(s.idx)) ? "투자 단계로 →" : "다음 문제로 →";
+      btn.textContent = nextLabelAfterExplain();
       hint.textContent = "파워업 선택 " + POWERUP_SECONDS + "초 후 자동 진행";
+    } else if (s.phase === "news"){
+      btn.textContent = investLabel(Number(s.idx));
+      hint.textContent = "속보 뉴스 " + NEWS_SECONDS + "초 후 자동 진행";
     } else if (s.phase === "invest"){
       btn.textContent = "이벤트 카드로 →";
       hint.textContent = "투자 선택 " + INVEST_SECONDS + "초 후 자동 진행";
@@ -406,31 +511,87 @@ const Live = (() => {
     E("t-live-count").textContent = list.length + "명";
     renderStudentCards(answered);
     renderEventList();
+    renderTeacherNews();
   }
 
+  function investLabel(idx){ return INVEST_IDX.includes(Number(idx)) ? "투자 단계로 →" : "다음 문제로 →"; }
+
+  function nextLabelAfterExplain(){
+    if (pendingNewsSource() != null) return "📰 속보 뉴스로 →";
+    if (anyPowerupEligible()) return "파워업 선택으로 →";
+    return investLabel(Number(state.idx));
+  }
+
+  /* 강사: 학생 현황 — 순위순 + 컴팩트 그리드(30명 한눈에) */
   function renderStudentCards(answered){
     const grid = E("t-stu-grid");
     if (!grid) return;
     const rk = ranked();
-    const posOf = {};
-    rk.forEach((s, i) => posOf[s.sid] = i + 1);
     grid.innerHTML = "";
-    Object.keys(students || {}).forEach(k => {
-      const s = Object.assign({ sid: k }, students[k]);
+    const news = state && state.news;
+    rk.forEach((s, i) => {
       const c = charOf(s.char);
-      const d = el("div", "stu" + (s.online === false ? " off" : "") + (Number(s.answeredIdx) === Number(state.idx) ? " answered" : ""));
+      const isAnswered = Number(s.answeredIdx) === Number(state.idx);
+      const d = el("div", "stu2" + (s.online === false ? " off" : "") + (isAnswered ? " answered" : ""));
+      let mark = "";
+      if (isAnswered) mark = (s.last && s.last.ok) ? "⭕" : (s.last && s.last.timeout ? "⏰" : "❌");
+      else if (Number(s.streak) >= 2) mark = "🔥" + s.streak;
       const badges = [];
-      if (s.shield) badges.push("🛡️");
-      if (s.dbl) badges.push("✨");
-      if (Number(s.streak) >= 2) badges.push("🔥" + s.streak);
-      if (Number(s.answeredIdx) === Number(state.idx)) badges.push(s.last && s.last.ok ? "⭕" : "❌");
+      if (s.shield) badges.push("🛡️ 방패");
+      if (s.dbl) badges.push("✨ 더블머니");
+      if (Number(s.streak) >= 2) badges.push("🔥 " + s.streak + "연속");
+      if (isAnswered) badges.push(mark + " 이번 문제 제출");
+      d.title = s.nick + " · " + fmt(s.assets) + " · 정답 " + (s.correct || 0) + (badges.length ? " · " + badges.join(" · ") : "");
       d.innerHTML =
-        '<span class="rankbadge">' + (posOf[s.sid] || "-") + "</span>" +
-        '<div class="top"><span class="e">' + c.e + '</span><span class="nick">' + esc(s.nick) + "</span></div>" +
-        '<div class="money">' + fmt(s.assets) + "</div>" +
-        '<div class="meta"><span>정답 ' + (s.correct || 0) + "</span>" + (badges.length ? "<span>" + badges.join(" ") + "</span>" : "") + "</div>";
+        '<span class="r">' + (i + 1) + "</span>" +
+        '<span class="e">' + c.e + "</span>" +
+        '<span class="nk">' + esc(s.nick) + "</span>" +
+        '<span class="as">' + fmt(s.assets) + "</span>" +
+        '<span class="mk">' + mark + "</span>";
+      if (news && s.news && s.news[news.srcIdx] && Number(news.turn) === Number(state.idx)){
+        const dv = Number(s.news[news.srcIdx].delta) || 0;
+        d.innerHTML += '<span class="nd ' + (dv > 0 ? "plus" : dv < 0 ? "minus" : "zero") + '">' + (dv === 0 ? "0" : fmtSigned(dv)) + "</span>";
+        d.classList.add("news-hit");
+      }
       grid.appendChild(d);
     });
+    const empty = E("t-stu-empty");
+    if (empty) empty.classList.toggle("hidden", rk.length > 0);
+  }
+
+  /* 강사: 속보 뉴스 카드 */
+  function renderTeacherNews(){
+    const box = E("t-news-body");
+    if (!box) return;
+    const n = state && state.news;
+    const chip = E("t-news-chip");
+    if (!n){
+      if (chip) chip.textContent = "대기";
+      box.innerHTML = '<div class="empty">3·6·9번 투자 뒤 2~3문항 뒤에 속보 뉴스가 도착합니다.<br>그때 보유 자산에 따라 +/−가 붙습니다.</div>';
+      return;
+    }
+    if (chip) chip.textContent = (Number(n.srcIdx) + 1) + "번 투자 → " + (Number(n.turn) + 1) + "번 뒤";
+    const list = listStudents();
+    const kindAt = s => ((s.invests || {})[n.srcIdx] || {}).kind || "skip";
+    const holders = list.filter(s => kindAt(s) === n.asset);
+    const skipped = list.filter(s => kindAt(s) === "skip");
+    const other = list.length - holders.length - skipped.length;
+    const rows = ranked().filter(s => kindAt(s) === n.asset);
+    box.innerHTML =
+      '<div class="news-h">📰 ' + esc(n.t) + "</div>" +
+      '<p class="sub" style="margin-top:4px">' + esc(n.x) + "</p>" +
+      '<div class="news-line">' +
+        '<div>' + ASSET_NAME[n.asset] + ' 투자 <b>' + holders.length + '명</b> → 1인당 <b class="' +
+          (Number(n.d) > 0 ? "plus" : Number(n.d) < 0 ? "minus" : "zero") + '">' +
+          (Number(n.d) === 0 ? "0원" : fmtSigned(Number(n.d))) + "</b></div>" +
+        '<div class="news-sub">다른 자산 ' + other + "명 · 건너뛰기 " + skipped.length + "명 → 영향 없음(0원)</div>" +
+      "</div>" +
+      (rows.length ? '<div class="news-list">' + rows.map(s => {
+        const c = charOf(s.char);
+        const dv = Number((s.news && s.news[n.srcIdx] && s.news[n.srcIdx].delta) || 0);
+        return '<span class="kv2">' + c.e + " " + esc(s.nick) + ' <b class="' + (dv > 0 ? "plus" : dv < 0 ? "minus" : "zero") + '">' +
+          (dv === 0 ? "0" : fmtSigned(dv)) + "</b></span>";
+      }).join("") + "</div>" : "");
   }
 
   function renderEventList(){
@@ -445,7 +606,7 @@ const Live = (() => {
     E("t-ev-count").textContent = rows.length + "명";
     if (!rows.length){
       box.innerHTML = '<div class="empty">' + (INVEST_IDX.includes(idx)
-        ? "이번 단계에서 이벤트 카드가 열립니다. 투자 선택 후 표시됩니다."
+        ? "투자를 선택한 학생에게만 이벤트 카드가 열립니다. 건너뛰면 변동 0원이에요."
         : "3·6·9번 문제 뒤 투자 단계에서 이벤트 카드가 열립니다.") + "</div>";
       return;
     }
@@ -461,9 +622,9 @@ const Live = (() => {
 
   function renderFinalBoard(){
     const rk = ranked();
-    renderLeaderboard(E("t-final-board"), rk, {});
+    renderLeaderboard(E("t-final-board"), rk, { title: true });
     const n = rk.length;
-    E("t-end-sub").textContent = n ? n + "명이 완주했습니다. 1위 " + rk[0].nick + " · " + fmt(rk[0].assets) : "참가자가 없습니다.";
+    E("t-end-sub").textContent = n ? n + "명이 완주했습니다. 1위 " + rk[0].nick + " · " + fmt(rk[0].assets) + " · " + titleFor(rk[0].assets) : "참가자가 없습니다.";
     E("t-end-hint").textContent = "대기실로 돌아가면 같은 학생들이 이어서 다시 달릴 수 있습니다.";
   }
 
@@ -807,6 +968,7 @@ const Live = (() => {
     S.idx = -1; S.resolvedIdx = -1; S.phase = ""; S.qRendered = -1;
     S.assets = START_ASSETS; S.correct = 0; S.streak = 0; S.shield = false; S.dbl = false;
     S.pendingPowerup = null; S.topicStats = {}; S.invested = {}; S.eventShown = {}; S.ended = false; S.lastRank = 0;
+    S.newsApplied = {};
     S.answeredChoice = null; S.lastDelta = null; S.lastOk = null; S.lastTimeout = false;
     S.answeredIdxLocal = -1;
   }
@@ -872,6 +1034,7 @@ const Live = (() => {
     S.qRendered = idx;
     S.phase = "question";
     S.pendingPowerup = null;
+    if (idx === 0){ S.newsApplied = {}; S.invested = {}; S.eventShown = {}; }   // 같은 방 재시작 대비
     S.answeredChoice = null; S.lastOk = null; S.lastDelta = null; S.lastTimeout = false;
     const q = questions[idx];
     const c = myCharObj();
@@ -962,7 +1125,9 @@ const Live = (() => {
   /* ---------- 단계별 화면 ---------- */
   function showPhaseUI(phase){
     const qCard = E("sp-card-question"), pu = E("sp-card-powerup"), inv = E("sp-card-invest"), wait = E("sp-card-wait");
+    const newsCard = E("sp-card-news");
     qCard.classList.remove("hidden"); pu.classList.add("hidden"); inv.classList.add("hidden"); wait.classList.add("hidden");
+    if (newsCard) newsCard.classList.add("hidden");
     E("sp-powerup-count").textContent = "";
     E("sp-invest-count").textContent = "";
 
@@ -972,7 +1137,7 @@ const Live = (() => {
     }
     if (phase === "explain"){
       wait.classList.remove("hidden");
-      E("sp-wait-text").textContent = "친구들이 푸는 중… 해설을 읽고 기다려 주세요";
+      E("sp-wait-text").textContent = "해설을 읽고 선생님이 다음으로 넘길 때까지 기다려 주세요";
       return;
     }
     if (phase === "powerup"){
@@ -990,6 +1155,11 @@ const Live = (() => {
       }
       return;
     }
+    if (phase === "news"){
+      if (newsCard && state.news) showNewsPhase(state.news);
+      else wait.classList.remove("hidden");
+      return;
+    }
     if (phase === "invest"){
       if (S.invested[Number(state.idx)] == null){
         inv.classList.remove("hidden");
@@ -1004,6 +1174,56 @@ const Live = (() => {
       wait.classList.remove("hidden");
       E("sp-wait-text").textContent = "이벤트 카드를 확인하세요";
     }
+  }
+
+  /* ---------- 📰 속보 뉴스 (학생) ---------- */
+  function showNewsPhase(n){
+    const card = E("sp-card-news");
+    if (!card) return;
+    const src = Number(n.srcIdx);
+    const iv = (students[sid] && students[sid].invests && students[sid].invests[src]) || null;
+    const myKind = (iv && iv.kind) ? iv.kind : "skip";
+    let delta = 0;
+    if (!S.newsApplied[src]){
+      delta = myKind === n.asset ? Number(n.d) || 0 : 0;
+      S.newsApplied[src] = true;
+      if (delta){
+        S.assets = Math.max(0, S.assets + delta);
+        updateHUD();
+      }
+      writeStudent({
+        assets: S.assets,
+        ["news/" + src]: { asset: n.asset, t: n.t, delta: delta, kind: myKind, at: Date.now() }
+      });
+    } else {
+      const rec = students[sid] && students[sid].news && students[sid].news[src];
+      delta = rec ? Number(rec.delta) || 0 : 0;
+    }
+
+    const head = E("sp-news-title"), text = E("sp-news-text"), impact = E("sp-news-impact"), cnt = E("sp-news-count");
+    if (head) head.textContent = n.t;
+    if (text) text.textContent = n.x;
+    if (impact){
+      let line = "", cls = "news-impact";
+      if (myKind === n.asset){
+        line = ASSET_NAME[n.asset] + "에 투자했어요 → 내 자산 " + (delta === 0 ? "변동 없음 (0원)" : fmtSigned(delta));
+        cls += delta > 0 ? " plus" : delta < 0 ? " minus" : " zero";
+      } else if (myKind === "skip"){
+        line = "투자를 건너뛰었어요 → 영향 없음 (0원)";
+        cls += " zero";
+      } else {
+        line = ASSET_NAME[myKind] + "에 투자했어요 → 이번 뉴스는 영향 없음 (0원)";
+        cls += " zero";
+      }
+      impact.className = cls;
+      impact.textContent = line;
+    }
+    if (cnt) cnt.textContent = "선생님이 넘기면 다음 단계로 이동합니다";
+    E("sp-card-question").classList.add("hidden");
+    E("sp-card-powerup").classList.add("hidden");
+    E("sp-card-invest").classList.add("hidden");
+    E("sp-card-wait").classList.add("hidden");
+    card.classList.remove("hidden");
   }
 
   function powerupEligible(){
@@ -1113,26 +1333,33 @@ const Live = (() => {
     writeStudent({ shield: S.shield, dbl: S.dbl });
   }
 
-  /* ---------- 투자 + 이벤트 ---------- */
+  /* ---------- 투자 + 이벤트 ----------
+     투자를 고르면 이벤트 카드가 함께 열린다. '건너뛰기'는 이벤트 없이 변동 0원 보장. */
   async function chooseInvest(kind){
     const idx = Number(state.idx);
     if (S.invested[idx] != null) return;
-    const out = investOutcome(kind);
+    const picked = (kind && kind !== "skip") ? kind : null;
+    const out = investOutcome(picked);
     S.assets = Math.max(0, S.assets + out.delta);
-    const ev2 = randomEvent();
-    S.assets = Math.max(0, S.assets + ev2.d);
-    const total = out.delta + ev2.d;
-    S.invested[idx] = { kind, delta: out.delta, label: out.label };
-    S.eventShown[idx] = true;
+    let ev2 = null, total = out.delta;
+    if (picked){
+      ev2 = randomEvent();
+      S.assets = Math.max(0, S.assets + ev2.d);
+      total = out.delta + ev2.d;
+    }
+    S.invested[idx] = { kind: picked || "skip", delta: out.delta, label: out.label };
+    S.eventShown[idx] = !!picked;
 
-    writeStudent({
+    const patch = {
       assets: S.assets,
-      ["invests/" + idx]: { kind: kind || "skip", delta: out.delta, at: Date.now() },
-      ["events/" + idx]: { t: ev2.t, x: ev2.x, d: ev2.d, total, kind: kind || "skip", at: Date.now() }
-    });
+      ["invests/" + idx]: { kind: picked || "skip", delta: out.delta, at: Date.now() }
+    };
+    if (ev2) patch["events/" + idx] = { t: ev2.t, x: ev2.x, d: ev2.d, total, kind: picked, at: Date.now() };
+    writeStudent(patch);
 
     E("sp-card-invest").classList.add("hidden");
-    showEventPopup(ev2, out, total);
+    if (ev2) showEventPopup(ev2, out, total);
+    else showEventPopup({ t:"🚶 투자를 건너뛰었어요", x:"이번에는 추가 손익이 없어요. 신중하게 지키는 선택도 좋은 전략이에요. " }, out, 0);
     updateHUD();
   }
 
@@ -1174,21 +1401,26 @@ const Live = (() => {
     if (tickTimer) return;
     tickTimer = setInterval(() => {
       if (role !== "student" || !state || state.status !== "playing") return;
-      const total = state.phase === "question" ? QUESTION_SECONDS
-        : state.phase === "explain" ? EXPLAIN_SECONDS
-        : state.phase === "powerup" ? POWERUP_SECONDS
-        : state.phase === "invest" ? INVEST_SECONDS : EVENT_SECONDS;
+      const phase = state.phase;
+      const total = PHASE_SECONDS[phase] || EVENT_SECONDS;
       const left = remainingSec();
       const fill = E("sp-timer-fill"), bar = E("sp-timer"), txt = E("sp-timer-txt");
+      if (phase === "explain"){
+        /* 해설은 강사 수동 진행 — 카운트다운 대신 안내 */
+        if (bar) bar.classList.add("hidden");
+        if (txt){ txt.classList.remove("low"); txt.textContent = "해설 확인 중 · 선생님 진행 대기"; }
+        return;
+      }
+      if (bar) bar.classList.remove("hidden");
       if (fill) fill.style.width = Math.min(100, Math.max(0, left / total * 100)) + "%";
       if (bar) bar.classList.toggle("low", left <= 10);
-      const label = state.phase === "question" ? "남은 시간 " : state.phase === "explain" ? "해설 " : "다음 단계까지 ";
+      const label = phase === "question" ? "남은 시간 " : phase === "news" ? "속보 뉴스 " : "다음 단계까지 ";
       if (txt){ txt.textContent = label + left + "초"; txt.classList.toggle("low", left <= 10); }
-      if (state.phase === "powerup" && S.pendingPowerup && S.pendingPowerup !== "chosen"){
+      if (phase === "powerup" && S.pendingPowerup && S.pendingPowerup !== "chosen"){
         E("sp-powerup-count").textContent = "⏱ " + left + "초 뒤 자동으로 넘어가요";
       }
-      if (state.phase === "invest" && S.invested[Number(state.idx)] == null){
-        E("sp-invest-count").textContent = "⏱ " + left + "초 뒤 자동으로 건너뛰어요";
+      if (phase === "invest" && S.invested[Number(state.idx)] == null){
+        E("sp-invest-count").textContent = "⏱ " + left + "초 뒤 자동으로 건너뛰어요(변동 0원)";
       }
     }, 250);
   }
@@ -1206,7 +1438,7 @@ const Live = (() => {
     E("se-score").textContent = "맞힌 문제 " + S.correct + " / " + ((state && state.qCount) || 10) + " · 지도 " + S.correct + "칸";
     E("se-rank").textContent = pos ? pos + "위 / " + rk.length + "명" : "—";
     E("se-board-count").textContent = rk.length + "명";
-    renderLeaderboard(E("se-board"), rk, { meSid: sid });
+    renderLeaderboard(E("se-board"), rk, { meSid: sid, title: true });
     const box = E("se-topics");
     box.innerHTML = "";
     const tq = questions;
@@ -1219,12 +1451,7 @@ const Live = (() => {
       d.innerHTML = "<span>" + t + "</span><b>" + (s.ok || 0) + " / " + stats[t].total + " (" + pct + "%)</b>";
       box.appendChild(d);
     });
-    E("se-msg").textContent =
-      S.assets >= 250000 ? "👑 금융왕 등극! 훌륭해요." :
-      S.assets >= 150000 ? "📈 투자자까지 성장했어요!" :
-      S.assets >= 80000  ? "💼 직장인 단계예요. 꾸준히 모으면 더 커져요." :
-      S.assets >= 30000  ? "💰 저축 실천가예요. 좋은 습관이 쌓이고 있어요." :
-                            "🌱 금융 새내기에서 시작했어요. 다시 도전하면 분명 더 커질 거예요!";
+    E("se-msg").textContent = titleMessage(S.assets);
   }
 
   /* ============================ 이벤트 바인딩 ============================ */

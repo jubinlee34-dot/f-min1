@@ -78,7 +78,8 @@ function renderLeaderboard(ol, ranked, opts){
     li.innerHTML =
       '<span class="pos">' + medal + "</span>" +
       '<span class="e">' + c.e + "</span>" +
-      '<span class="nm">' + esc(s.nick) + (opts.meSid && s.sid === opts.meSid ? " <span class=\"tag\">(나)</span>" : "") + "</span>" +
+      '<span class="nm">' + esc(s.nick) + (opts.meSid && s.sid === opts.meSid ? " <span class=\"tag\">(나)</span>" : "") +
+        (opts.title ? ' <span class="tt">' + esc(titleFor(s.assets)) + "</span>" : "") + "</span>" +
       '<span class="am">' + fmt(s.assets) + "</span>";
     ol.appendChild(li);
   });

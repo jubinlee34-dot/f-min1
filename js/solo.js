@@ -9,7 +9,8 @@ const Solo = (() => {
     idx: 0, assets: START_ASSETS, streak: 0, correct: 0,
     shield: false, dbl: false, pendingPowerup: null,
     answered: false, char: "fox", topicStats: {},
-    timerId: null, phaseId: null, remaining: 0
+    timerId: null, phaseId: null, remaining: 0,
+    newsPlan: {}, newsShown: {}, invested: {}
   };
 
   function ids(){ return {
@@ -20,7 +21,9 @@ const Solo = (() => {
     shortBox: "s-q-short", shortInput: "s-short-input", shortBtn: "s-short-btn",
     explain: "s-q-explain", count: "s-q-count",
     puCard: "s-card-powerup", puText: "s-powerup-text", puDesc: "s-powerup-desc", puCount: "s-powerup-count",
-    invCard: "s-card-invest", invCount: "s-invest-count"
+    invCard: "s-card-invest", invCount: "s-invest-count",
+    newsCard: "s-card-news", newsTitle: "s-news-title", newsText: "s-news-text",
+    newsImpact: "s-news-impact", newsCount: "s-news-count"
   }; }
   const E = id => document.getElementById(id);
   const charOf = () => charById(st.char);
@@ -80,6 +83,8 @@ const Solo = (() => {
     st.idx = 0; st.assets = START_ASSETS; st.streak = 0; st.correct = 0;
     st.shield = false; st.dbl = false; st.pendingPowerup = null; st.answered = false;
     st.topicStats = {};
+    st.newsPlan = buildNewsPlan(INVEST_IDX, QN);
+    st.newsShown = {}; st.invested = {};
     QUESTIONS.forEach(q => {
       st.topicStats[q.topic] = st.topicStats[q.topic] || { ok: 0, total: 0 };
       st.topicStats[q.topic].total++;
@@ -94,6 +99,7 @@ const Solo = (() => {
     E(I.qCard).classList.remove("hidden");
     E(I.puCard).classList.add("hidden");
     E(I.invCard).classList.add("hidden");
+    E(I.newsCard).classList.add("hidden");
     const q = QUESTIONS[st.idx];
     E(I.qTag).textContent = q.topic + " · " + (st.idx + 1) + "번 문제";
     E(I.qText).textContent = q.q;
@@ -222,8 +228,62 @@ const Solo = (() => {
   }
 
   function afterPowerup(){
-    if (INVEST_IDX.includes(st.idx)){ showInvest(); return; }
-    nextOrEnd();
+    if (pendingNewsSrc() != null){ showNews(); return; }
+    afterNews();
+  }
+
+  /* ---------- 📰 속보 뉴스 (1인 체험판) ---------- */
+  function pendingNewsSrc(){
+    const plan = st.newsPlan || {};
+    const keys = Object.keys(plan);
+    for (const k of keys){
+      if (Number(plan[k]) === Number(st.idx) && !st.newsShown[k]) return Number(k);
+    }
+    return null;
+  }
+
+  function showNews(){
+    const I = ids();
+    const src = pendingNewsSrc();
+    stopPhase();
+    const kind = st.invested[src] || "skip";
+    const assets = ["stock", "deposit", "realestate"];
+    const asset = assets.indexOf(kind) >= 0 ? kind : assets[Math.floor(Math.random() * assets.length)];
+    const item = newsItem(asset);
+    const affected = kind === asset;
+    const delta = affected ? (Number(item.d) || 0) : 0;
+    st.newsShown[src] = true;
+    st.assets = Math.max(0, st.assets + delta);
+
+    E(I.qCard).classList.add("hidden");
+    E(I.puCard).classList.add("hidden");
+    E(I.invCard).classList.add("hidden");
+    E(I.newsCard).classList.remove("hidden");
+    E(I.newsTitle).textContent = item.t;
+    E(I.newsText).textContent = item.x;
+    const impact = E(I.newsImpact);
+    let line = "", cls = "news-impact";
+    if (affected){
+      line = ASSET_NAME[asset] + "에 투자했어요 → 내 자산 " + (delta === 0 ? "변동 없음 (0원)" : fmtSigned(delta));
+      cls += delta > 0 ? " plus" : delta < 0 ? " minus" : " zero";
+    } else if (kind === "skip"){
+      line = "투자를 건너뛰었어요 → 영향 없음 (0원)";
+      cls += " zero";
+    } else {
+      line = ASSET_NAME[kind] + "에 투자했어요 → 이번 뉴스는 영향 없음 (0원)";
+      cls += " zero";
+    }
+    impact.className = cls;
+    impact.textContent = line;
+    updateHUD();
+    phaseCountdown(NEWS_SECONDS, E(I.newsCount), afterNews);
+  }
+
+  function afterNews(){
+    stopPhase();
+    E(ids().newsCard).classList.add("hidden");
+    if (INVEST_IDX.includes(st.idx)) showInvest();
+    else nextOrEnd();
   }
 
   function showInvest(){
@@ -236,9 +296,22 @@ const Solo = (() => {
   function chooseInvest(kind){
     stopPhase();
     E("s-card-invest").classList.add("hidden");
-    const out = investOutcome(kind);
+    const picked = (kind && kind !== "skip") ? kind : null;
+    const out = investOutcome(picked);
+    st.invested[st.idx] = picked || "skip";
     st.assets = Math.max(0, st.assets + out.delta);
-    updateHUD();
+    if (!picked){
+      /* 건너뛰기 — 이벤트 없이 변동 0원 보장 */
+      updateHUD();
+      E("event-title").textContent = "🚶 투자를 건너뛰었어요";
+      E("event-text").textContent = "이번에는 추가 손익이 없어요. 신중하게 지키는 선택도 좋은 전략이에요. " + out.label;
+      const amt0 = E("event-amt");
+      amt0.textContent = fmtSigned(0);
+      amt0.className = "amt plus";
+      E("event-popup").classList.add("show");
+      phaseCountdown(EVENT_SECONDS, E("event-count"), closeEvent);
+      return;
+    }
     const ev2 = randomEvent();
     const total = out.delta + ev2.d;
     E("event-title").textContent = ev2.t;
@@ -283,18 +356,14 @@ const Solo = (() => {
       d.innerHTML = "<span>" + t + "</span><b>" + s.ok + " / " + s.total + " (" + pct + "%)</b>";
       box.appendChild(d);
     });
-    E("so-msg").textContent =
-      st.assets >= 250000 ? "👑 금융왕 등극! 훌륭해요. 투자와 절약 감각이 빛났어요." :
-      st.assets >= 150000 ? "📈 투자자까지 성장했어요! 조금만 더 하면 금융왕이에요." :
-      st.assets >= 80000  ? "💼 직장인 단계예요. 꾸준히 모으면 더 커져요." :
-      st.assets >= 30000  ? "💰 저축 실천가예요. 좋은 습관이 쌓이고 있어요." :
-                            "🌱 금융 새내기에서 시작했어요. 다시 도전하면 분명 더 커질 거예요!";
+    E("so-msg").textContent = titleMessage(st.assets);
   }
 
   function quit(){
     stopTimers();
     stopPhase();
     E("event-popup").classList.remove("show");
+    E("s-card-news").classList.add("hidden");
     showScreen("home");
   }
 

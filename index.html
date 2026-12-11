@@ -47,7 +47,7 @@
 
     <div class="note">
       💡 <b>수업 활용:</b> 강사가 방을 만들면 6자리 참여 코드가 나옵니다. 학생은 코드와 닉네임, 캐릭터를 고르고 입장한 뒤
-      강사의 시작 신호에 맞춰 30초 동시 타이머로 10문항을 달립니다. 순위는 퀴즈 실력 + 속도 보너스 + 투자 선택 + 이벤트 카드로 갈립니다.
+      강사의 시작 신호에 맞춰 30초 동시 타이머로 10문항을 달립니다. 순위는 퀴즈 실력이 중심이고, 속도 보너스·투자 선택·이벤트 카드·속보 뉴스가 더해집니다.<br>해설 단계는 자동으로 넘어가지 않아 <b>강사가 보충 설명을 마치고 직접 넘길 수 있어요</b>. 투자 2~3문항 뒤에는 고른 자산에만 붙는 <b>📰 속보 뉴스</b>가 도착합니다.
     </div>
     <p class="footer">금융왕 키우기 · 이티원 경제교육센터 2026 생성형 AI 활용 경제·금융교육 콘텐츠 공모 출품작<br>주제: 주식 · 신용 · 보험 · 일반 금융상식</p>
   </div>
@@ -156,6 +156,12 @@
 
     <!-- 진행 -->
     <div id="t-view-live" class="hidden">
+      <div class="card tight roster-card">
+        <div class="card-head"><h2>학생 현황 <span class="roster-hint">순위순 30명 한눈에</span></h2><span class="chip" id="t-live-count">0명</span></div>
+        <div class="stu2-grid" id="t-stu-grid"></div>
+        <div class="empty hidden" id="t-stu-empty">학생이 입장하면 순위가 표시됩니다.</div>
+        <p class="roster-legend">초록 테두리 = 이번 문제 제출 · ⭕ 정답 / ❌ 오답 / ⏰ 시간 초과 · 🛡️ 방패 ✨ 더블머니 🔥 연속 정답 · 이름에 마우스를 올리면 상세</p>
+      </div>
       <div class="console">
         <div class="col">
           <div class="card">
@@ -163,6 +169,7 @@
               <h2 id="t-live-head">1번 문제</h2>
               <span class="pill" id="t-phase-pill">문제 진행</span>
             </div>
+            <div class="banner warn news-banner hidden" id="t-news-banner"></div>
             <div class="timer" id="t-timer"><i id="t-timer-fill"></i></div>
             <div class="timer-txt" id="t-timer-txt">남은 시간 30초</div>
             <div class="progress-line"><i id="t-progress"></i></div>
@@ -189,10 +196,9 @@
         </div>
 
         <div class="col sticky">
-          <div class="card">
-            <div class="card-head"><h2>학생 현황</h2><span class="chip" id="t-live-count">0명</span></div>
-            <p class="sub" style="margin-top:2px">카드 테두리가 초록이면 이번 문제를 제출한 학생입니다.</p>
-            <div class="stu-grid" id="t-stu-grid"></div>
+          <div class="card" id="t-news-card">
+            <div class="card-head"><h2>📰 속보 뉴스</h2><span class="chip" id="t-news-chip">대기</span></div>
+            <div id="t-news-body"><div class="empty">3·6·9번 투자 뒤 2~3문항 뒤에 속보 뉴스가 도착합니다.<br>그때 보유 자산에 따라 +/−가 붙습니다.</div></div>
           </div>
           <div class="card">
             <div class="card-head"><h2>🎴 이벤트 카드 현황</h2><span class="chip" id="t-ev-count">0</span></div>
@@ -308,13 +314,22 @@
     <div class="card hidden" id="sp-card-invest">
       <div class="q-tag">📈 투자 선택</div>
       <div class="q-text">자산을 어디에 둘까요?</div>
-      <p class="sub">선택에 따라 자산이 달라져요. 신중하게 골라 보세요.</p>
+      <p class="sub">세 선택의 기대 수익은 비슷해요. 위험을 얼마나 감수할지 골라 보세요. 2~3문항 뒤에 그 자산의 <b>📰 속보 뉴스</b>가 도착합니다.</p>
       <div class="inv">
         <button data-invest="deposit"><b>🏦 예금</b><small>안전해요. +2,000원 확정</small></button>
-        <button data-invest="realestate"><b>🏠 부동산</b><small>중간 위험. +8,000원 또는 −2,000원</small></button>
-        <button data-invest="stock"><b>📈 주식</b><small>높은 위험, 높은 수익. +12,000원 또는 −4,000원</small></button>
+        <button data-invest="realestate"><b>🏠 부동산</b><small>중간 위험. +6,000원 또는 −2,000원</small></button>
+        <button data-invest="stock"><b>📈 주식</b><small>높은 위험. +8,000원 또는 −4,000원</small></button>
       </div>
+      <button class="btn btn-ghost btn-sm" data-invest="skip" style="width:100%;margin-top:10px">이번 투자 건너뛰기 · 변동 0원</button>
       <div class="count" id="sp-invest-count"></div>
+    </div>
+
+    <div class="card hidden" id="sp-card-news">
+      <div class="q-tag">📰 속보 뉴스</div>
+      <div class="news-h" id="sp-news-title"></div>
+      <p class="sub" id="sp-news-text"></p>
+      <div class="news-impact" id="sp-news-impact"></div>
+      <div class="count" id="sp-news-count"></div>
     </div>
 
     <div class="card hidden" id="sp-card-wait">
@@ -374,7 +389,9 @@
       <div class="stat"><span>💸 오답 · 시간 초과</span><b>−2,000원 (자산은 0원 아래로 내려가지 않아요)</b></div>
       <div class="stat"><span>🗺️ 지도</span><b>정답마다 1칸, 총 10칸</b></div>
       <div class="stat"><span>🛡️ 파워업</span><b>2연속 정답 → 방패 · 3연속 정답 → 더블머니</b></div>
-      <div class="stat"><span>📈 투자 · 이벤트</span><b>3·6·9번 뒤 투자 선택 + 이벤트 카드</b></div>
+      <div class="stat"><span>📈 투자 · 이벤트</span><b>3·6·9번 뒤 투자 선택(건너뛰면 변동 0원) + 이벤트 카드</b></div>
+      <div class="stat"><span>📰 속보 뉴스</span><b>투자 2~3문항 뒤, 그 자산 보유자에게만 손익</b></div>
+      <div class="stat"><span>👑 칭호</span><b>2.5만 저축 실천가 · 5만 직장인 · 7.5만 투자자 · 10만 금융왕</b></div>
     </div>
   </div>
 </section>
@@ -419,13 +436,22 @@
     <div class="card hidden" id="s-card-invest">
       <div class="q-tag">📈 투자 선택</div>
       <div class="q-text">자산을 어디에 둘까요?</div>
-      <p class="sub">선택에 따라 자산이 달라져요. 신중하게 골라 보세요.</p>
+      <p class="sub">세 선택의 기대 수익은 비슷해요. 위험을 얼마나 감수할지 골라 보세요. 2~3문항 뒤에 그 자산의 <b>📰 속보 뉴스</b>가 도착합니다.</p>
       <div class="inv">
         <button data-invest="deposit"><b>🏦 예금</b><small>안전해요. +2,000원 확정</small></button>
-        <button data-invest="realestate"><b>🏠 부동산</b><small>중간 위험. +8,000원 또는 −2,000원</small></button>
-        <button data-invest="stock"><b>📈 주식</b><small>높은 위험, 높은 수익. +12,000원 또는 −4,000원</small></button>
+        <button data-invest="realestate"><b>🏠 부동산</b><small>중간 위험. +6,000원 또는 −2,000원</small></button>
+        <button data-invest="stock"><b>📈 주식</b><small>높은 위험. +8,000원 또는 −4,000원</small></button>
       </div>
+      <button class="btn btn-ghost btn-sm" data-invest="skip" style="width:100%;margin-top:10px">이번 투자 건너뛰기 · 변동 0원</button>
       <div class="count" id="s-invest-count"></div>
+    </div>
+
+    <div class="card hidden" id="s-card-news">
+      <div class="q-tag">📰 속보 뉴스</div>
+      <div class="news-h" id="s-news-title"></div>
+      <p class="sub" id="s-news-text"></p>
+      <div class="news-impact" id="s-news-impact"></div>
+      <div class="count" id="s-news-count"></div>
     </div>
   </div>
 </section>

@@ -33,16 +33,19 @@ const DEFAULT_QUESTIONS = [
     accept:["5,000만원","5000만원","5,000만 원","5000만 원","오천만원"], explain:"예금자보호 한도는 1인당 5,000만원까지입니다." }
 ];
 
+/* 이벤트 카드 — 투자를 선택한 학생에게만 열린다. 폭은 ±1,000~2,000원으로 작게(퀴즈가 중심) */
 const EVENTS = [
-  { t:"🎁 용돈을 받았어요", x:"가족에게 용돈을 받았어요. 알뜰하게 모으면 더 커져요.", d:3000 },
-  { t:"📚 책을 샀어요", x:"금융 책을 사서 읽었어요. 지식은 가장 좋은 투자예요.", d:2000 },
-  { t:"☕ 간식을 사 먹었어요", x:"친구들과 간식을 사 먹었어요. 작은 지출도 모이면 커져요.", d:-2000 },
-  { t:"🎮 게임 아이템을 샀어요", x:"충동적으로 게임 아이템을 샀어요. 다음엔 한 번 더 생각해 봐요.", d:-3000 },
-  { t:"💡 절약에 성공했어요", x:"한 달 동안 불필요한 지출을 줄였어요. 절약도 실력이에요.", d:4000 },
-  { t:"🚲 자전거를 수리했어요", x:"자전거가 고장 나서 수리비를 냈어요. 예상 못한 지출에 대비해 두는 게 좋아요.", d:-2000 }
+  { t:"🎁 용돈을 받았어요", x:"가족에게 용돈을 받았어요. 알뜰하게 모으면 더 커져요.", d:2000 },
+  { t:"📚 책을 샀어요", x:"금융 책을 사서 읽었어요. 지식은 가장 좋은 투자예요.", d:1000 },
+  { t:"☕ 간식을 사 먹었어요", x:"친구들과 간식을 사 먹었어요. 작은 지출도 모이면 커져요.", d:-1000 },
+  { t:"🎮 게임 아이템을 샀어요", x:"충동적으로 게임 아이템을 샀어요. 다음엔 한 번 더 생각해 봐요.", d:-2000 },
+  { t:"💡 절약에 성공했어요", x:"한 달 동안 불필요한 지출을 줄였어요. 절약도 실력이에요.", d:2000 },
+  { t:"🚲 자전거를 수리했어요", x:"자전거가 고장 나서 수리비를 냈어요. 예상 못한 지출에 대비해 두는 게 좋아요.", d:-1000 }
 ];
 
-const TITLES = [[0,"🌱 금융 새내기"],[30000,"💰 저축 실천가"],[80000,"💼 직장인"],[150000,"📈 투자자"],[250000,"👑 금융왕"]];
+/* 칭호 — 실제 10문항 자산 분포(시작 1만 · 만점 약 8.7만)에 맞춘 임계값.
+   퀴즈를 잘 푼 1등이 투자·속보 운까지 받으면 👑 금융왕(10만원)에 닿는다. */
+const TITLES = [[0,"🌱 금융 새내기"],[25000,"💰 저축 실천가"],[50000,"💼 직장인"],[75000,"📈 투자자"],[100000,"👑 금융왕"]];
 
 const CHARACTERS = [
   { id:"fox",   e:"🦊", n:"여우 투자자" },
@@ -61,13 +64,18 @@ const CHARACTERS = [
 
 const START_ASSETS = 10000;
 const QUESTION_SECONDS = 30;
-const EXPLAIN_SECONDS = 10;
+const EXPLAIN_SECONDS = 10;        // 1인 체험판 해설 자동 진행 초
 const POWERUP_SECONDS = 10;
 const INVEST_SECONDS = 15;
 const EVENT_SECONDS = 8;
+const NEWS_SECONDS = 12;           // 📰 속보 뉴스 단계 자동 진행 초
 const MIN_QUESTION_SECONDS = 20;   // 전원 제출해도 문제 단계 최소 20초 보장
-const INVEST_IDX = [2,5,8];
+const INVEST_IDX = [2,5,8];        // 3·6·9번 문제 뒤 투자
+const NEWS_GAP = [2,3];            // 투자 2~3문항 뒤 속보
 const MAX_STUDENTS = 30;
+
+/* 자산 이름 — 속보 뉴스·투자 화면에서 공용 */
+const ASSET_NAME = { deposit:"🏦 예금", realestate:"🏠 부동산", stock:"📈 주식", skip:"건너뛰기" };
 
 const fmt = n => Math.round(n).toLocaleString("ko-KR") + "원";
 const fmtSigned = n => (n >= 0 ? "+" : "−") + fmt(Math.abs(n));
@@ -102,13 +110,68 @@ function scoreAnswer(q, { ok, rem, idx, qCount, shield, dbl }){
   return { delta, usedShield, usedDbl, base, bonus, mult };
 }
 
+/* 투자 결과 — 세 선택의 기댓값은 모두 +2,000원, 위험 폭만 다르다(퀴즈가 기본 중심).
+   건너뛰기는 추가 손익 0원이 보장된다. */
 function investOutcome(kind){
-  if (kind === "deposit")    return { delta: 2000,  label: "🏦 예금: 안전하게 +2,000원" };
-  if (kind === "realestate"){ const up = Math.random() < 0.5; return { delta: up ? 8000 : -2000, label: "🏠 부동산: " + (up ? "+8,000원" : "−2,000원") }; }
-  if (kind === "stock"){      const up = Math.random() < 0.5; return { delta: up ? 12000 : -4000, label: "📈 주식: " + (up ? "+12,000원" : "−4,000원") }; }
-  return { delta: 0, label: "투자를 건너뛰었어요." };
+  if (kind === "deposit")    return { delta: 2000, label: "🏦 예금: 안전하게 +2,000원" };
+  if (kind === "realestate"){ const up = Math.random() < 0.5; return { delta: up ? 6000 : -2000, label: "🏠 부동산: " + (up ? "+6,000원" : "−2,000원") }; }
+  if (kind === "stock"){      const up = Math.random() < 0.5; return { delta: up ? 8000 : -4000, label: "📈 주식: " + (up ? "+8,000원" : "−4,000원") }; }
+  return { delta: 0, label: "투자를 건너뛰었어요. 변동 없음(0원)" };
 }
 function randomEvent(){ return EVENTS[Math.floor(Math.random() * EVENTS.length)]; }
+
+/* ===== 📰 속보 뉴스 — 투자 2~3문항 뒤에 도착하는 거시경제·금융 리스크 뉴스 =====
+   해당 자산에 투자한 학생에게만 손익이 붙고, 다른 자산·건너뛰기 학생은 0원. */
+const NEWS = {
+  stock: [
+    { t:"🚨 AI 금융 사이트 해킹 발생!", x:"금융 리스크가 확산되며 주식 투자자들의 손실 우려가 커졌어요.", d:-4000 },
+    { t:"📈 반도체 수출 호조, 증시 상승", x:"대기업 실적이 예상보다 좋게 나오며 주식 시장이 들썩였어요.", d:6000 },
+    { t:"🏛️ 기준금리 인하 발표", x:"금리가 내리면 기업의 이자 부담이 줄어 주식에 좋다는 평가가 나옵니다.", d:4000 },
+    { t:"📉 미국 금리 인상 신호", x:"해외 금리 불안으로 국내 주식 시장이 흔들렸어요.", d:-3000 }
+  ],
+  deposit: [
+    { t:"🏦 예금 금리 0.2%p 인상", x:"은행들이 예금 금리를 올려 예금에 둔 돈이 조금 더 불었어요.", d:1500 },
+    { t:"💵 안전자산 선호 확대", x:"불안한 시장에서 예금으로 돈이 몰려 이자가 더 붙었어요.", d:1000 },
+    { t:"💡 예금 금리 동결", x:"금리가 그대로여서 예금에 둔 돈은 변동이 없어요. 안전하지만 크게 늘지도 않아요.", d:0 }
+  ],
+  realestate: [
+    { t:"🏗️ 부동산 규제 완화 발표", x:"거래 규제가 풀리며 집값이 오를 것이라는 기대가 커졌어요.", d:5000 },
+    { t:"📉 집값 하락, 거래 급감", x:"금리 부담으로 집을 사려는 사람이 줄어 부동산 가격이 내렸어요.", d:-3000 },
+    { t:"🚇 신도시 개발 계획 확정", x:"새 교통망 발표로 인근 부동산이 주목받았어요.", d:4000 },
+    { t:"🏚️ 상가 공실 증가", x:"빈 상가가 늘어 임대 수익이 줄었다는 소식이 전해졌어요.", d:-2000 }
+  ]
+};
+function newsItem(asset, rnd){
+  const pool = NEWS[asset] || NEWS.stock;
+  const i = Math.floor((rnd ? rnd() : Math.random()) * pool.length) % pool.length;
+  return pool[i];
+}
+/* 투자 시점(INVEST_IDX) → 속보 발동 문항 인덱스. 2~3문항 뒤, 마지막 문항을 넘지 않는다. */
+function buildNewsPlan(investIdx, qCount, rnd){
+  const r = rnd || Math.random;
+  const plan = {};
+  (investIdx || INVEST_IDX).forEach(i => {
+    let turn = i + (r() < 0.5 ? NEWS_GAP[0] : NEWS_GAP[1]);
+    if (turn > qCount - 1) turn = qCount - 1;
+    if (turn <= i) turn = i + 1;
+    plan[i] = turn;
+  });
+  return plan;
+}
+function newsSourceAt(plan, idx){
+  const keys = Object.keys(plan || {});
+  for (const k of keys) if (Number(plan[k]) === Number(idx)) return Number(k);
+  return null;
+}
+/* 칭호 안내 문구 — 결과 화면 공용 */
+function titleMessage(a){
+  const t = titleFor(a);
+  if (t.indexOf("👑") >= 0) return "👑 금융왕 등극! 퀴즈 실력에 투자·속보 판단까지 더해 10만원을 넘었어요.";
+  if (t.indexOf("📈") >= 0) return "📈 투자자까지 성장했어요! 조금만 더 모으면 금융왕이에요.";
+  if (t.indexOf("💼") >= 0) return "💼 직장인 단계예요. 꾸준히 모으면 더 커져요.";
+  if (t.indexOf("💰") >= 0) return "💰 저축 실천가예요. 좋은 습관이 쌓이고 있어요.";
+  return "🌱 금융 새내기에서 시작했어요. 다시 도전하면 분명 더 커질 거예요!";
+}
 
 /* 순위: 자산 → 정답 수 → 먼저 입장 */
 function rankStudents(list){
