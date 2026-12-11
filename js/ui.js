@@ -11,19 +11,23 @@ function showScreen(name){
   window.scrollTo({ top: 0, behavior: "auto" });
 }
 
+function systemTheme(){
+  try { return (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light"; }
+  catch(e){ return "light"; }
+}
+function currentTheme(){ return document.documentElement.getAttribute("data-theme") || systemTheme(); }
 function applyTheme(theme){
   if (theme === "light" || theme === "dark") document.documentElement.setAttribute("data-theme", theme);
   else document.documentElement.removeAttribute("data-theme");
-  const dark = theme === "dark";
-  $$("[id^='theme-btn']").forEach(b => { b.textContent = dark ? "☀️" : "🌙"; });
+  const dark = currentTheme() === "dark";
+  $$("[id^='theme-btn']").forEach(b => { b.textContent = dark ? "☀️" : "🌙"; b.title = dark ? "밝은 화면으로" : "어두운 화면으로"; });
 }
 function initTheme(){
   let t = null;
   try { t = localStorage.getItem("gw_theme"); } catch(e){}
-  applyTheme(t || "dark");
+  applyTheme(t || null);
   $$("[id^='theme-btn']").forEach(b => b.addEventListener("click", () => {
-    const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
-    const next = cur === "dark" ? "light" : "dark";
+    const next = currentTheme() === "dark" ? "light" : "dark";
     applyTheme(next);
     try { localStorage.setItem("gw_theme", next); } catch(e){}
   }));
@@ -40,6 +44,7 @@ function toast(msg, ms){
 }
 
 /* 10칸 지도 */
+
 function renderMap(container, correctCount, charEmoji, total){
   if (!container) return;
   const n = total || 10;

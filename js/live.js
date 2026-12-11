@@ -179,7 +179,7 @@ const Live = (() => {
       renderTeacherLive();
     } else if (role === "student"){
       renderStudentLobby();
-      renderStudentHUD();
+      updateHUD();
       renderStudentBoard();
     }
   }
@@ -806,7 +806,7 @@ const Live = (() => {
   function resetStudentLocal(){
     S.idx = -1; S.resolvedIdx = -1; S.phase = ""; S.qRendered = -1;
     S.assets = START_ASSETS; S.correct = 0; S.streak = 0; S.shield = false; S.dbl = false;
-    S.pendingPowerup = null; S.topicStats = {}; S.invested = {}; S.eventShown = {}; S.ended = false;
+    S.pendingPowerup = null; S.topicStats = {}; S.invested = {}; S.eventShown = {}; S.ended = false; S.lastRank = 0;
     S.answeredChoice = null; S.lastDelta = null; S.lastOk = null; S.lastTimeout = false;
     S.answeredIdxLocal = -1;
   }
@@ -933,7 +933,16 @@ const Live = (() => {
     E("sp-hud-title").textContent = titleFor(S.assets);
     const rk = ranked();
     const pos = rk.findIndex(x => x.sid === sid) + 1;
-    E("sp-hud-rank").textContent = pos ? "🏅 내 순위 " + pos + " / " + rk.length : "🏅 내 순위 —";
+    let arrow = "";
+    if (pos){
+      if (S.lastRank){
+        const d = S.lastRank - pos;
+        if (d > 0) arrow = " ▲" + d;
+        else if (d < 0) arrow = " ▼" + Math.abs(d);
+      }
+      S.lastRank = pos;
+    }
+    E("sp-hud-rank").textContent = pos ? "🏅 내 순위 " + pos + " / " + rk.length + arrow : "🏅 내 순위 —";
     updateHUDAttrs();
     const parts = [];
     if (S.shield) parts.push("🛡️ 방패 보유 중 (다음 오답 손실 0원)");
@@ -1358,6 +1367,7 @@ const Live = (() => {
   return {
     init, createRoom, verifyTeacher, openTeacher, studentJoin,
     startRace, endRace, advance,
-    _state: () => state, _students: () => students
+    _state: () => state, _students: () => students,
+    _parse: parseQuestionsFromLines
   };
 })();
