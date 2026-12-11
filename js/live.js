@@ -492,7 +492,7 @@ const Live = (() => {
       btn.textContent = nextLabelAfterExplain();
       hint.textContent = "해설 확인 중 · 보충 설명을 마치면 직접 넘기세요";
     } else if (s.phase === "powerup"){
-      btn.textContent = nextLabelAfterExplain();
+      btn.textContent = pendingNewsSource() != null ? "📰 속보 뉴스로 →" : investLabel(Number(s.idx));
       hint.textContent = "파워업 선택 " + POWERUP_SECONDS + "초 후 자동 진행";
     } else if (s.phase === "news"){
       btn.textContent = investLabel(Number(s.idx));

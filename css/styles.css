@@ -265,6 +265,10 @@ html[data-theme="dark"] .news-impact.minus{background:#3a1a1a}
 #screen-teacher.live-mode .badge{margin-bottom:4px}
 #screen-teacher.live-mode #t-room-sub{display:none}
 #screen-teacher.live-mode .roster-card{padding:12px 14px}
+@media(min-width:900px){
+  #screen-teacher.live-mode #t-q-opts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+  #screen-teacher.live-mode #t-q-opts .opt{margin-top:0}
+}
 .stu{background:var(--pill);border:1.5px solid var(--line);border-radius:12px;padding:9px 10px;font-size:12px;line-height:1.4;position:relative;min-width:0}
 .stu .top{display:flex;align-items:center;gap:6px}
 .stu .e{font-size:20px;line-height:1}
