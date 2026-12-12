@@ -291,7 +291,8 @@ const Live = (() => {
       /* 해설은 자동 넘김 없음(deadline 0) — 강사가 직접 다음으로 */
       setState({ phase: "explain", deadline: 0 });
     } else if (s.phase === "explain"){
-      if (anyPowerupEligible()) setState({ phase: "powerup", deadline: now + POWERUP_SECONDS * 1000 });
+      /* 다음 단계 결정은 afterExplainTarget() 한 곳에서만 — 버튼 라벨과 순서가 어긋나지 않게 */
+      if (afterExplainTarget() === "powerup") setState({ phase: "powerup", deadline: now + POWERUP_SECONDS * 1000 });
       else afterPowerupPhase();
     } else if (s.phase === "powerup"){
       afterPowerupPhase();
@@ -354,7 +355,7 @@ const Live = (() => {
   }
 
   function startRace(){
-    if (!state) return;
+    if (!state || state.status !== "lobby" || editing) return;
     const n = listStudents().length;
     if (n === 0){ toast("학생이 입장해야 시작할 수 있어요"); return; }
     if (!questions.length){ toast("문항을 먼저 준비해 주세요"); return; }
@@ -516,9 +517,18 @@ const Live = (() => {
 
   function investLabel(idx){ return INVEST_IDX.includes(Number(idx)) ? "투자 단계로 →" : "다음 문제로 →"; }
 
+  /* 해설 다음에 갈 단계 — advance()와 nextLabelAfterExplain()이 같은 기준을 쓴다.
+     파워업 → 속보 → 투자/다음 문제 순서(파워업 뒤에 속보가 오는 흐름과 동일). */
+  function afterExplainTarget(){
+    if (anyPowerupEligible()) return "powerup";
+    if (pendingNewsSource() != null) return "news";
+    return INVEST_IDX.includes(Number(state.idx)) ? "invest" : "next";
+  }
+
   function nextLabelAfterExplain(){
-    if (pendingNewsSource() != null) return "📰 속보 뉴스로 →";
-    if (anyPowerupEligible()) return "파워업 선택으로 →";
+    const target = afterExplainTarget();
+    if (target === "powerup") return "파워업 선택으로 →";
+    if (target === "news") return "📰 속보 뉴스로 →";
     return investLabel(Number(state.idx));
   }
 
@@ -565,12 +575,19 @@ const Live = (() => {
     if (!box) return;
     const n = state && state.news;
     const chip = E("t-news-chip");
+    const card = E("t-news-card");
     if (!n){
       if (chip) chip.textContent = "대기";
+      if (card) card.classList.remove("news-past");
       box.innerHTML = '<div class="empty">3·6·9번 투자 뒤 2~3문항 뒤에 속보 뉴스가 도착합니다.<br>그때 보유 자산에 따라 +/−가 붙습니다.</div>';
       return;
     }
-    if (chip) chip.textContent = (Number(n.srcIdx) + 1) + "번 투자 → " + (Number(n.turn) + 1) + "번 뒤";
+    /* 속보 단계가 지나면 같은 내용이 다음 문항 패널에 남지 않도록 '지난 속보'로 표시 */
+    const live = state.phase === "news" && Number(n.turn) === Number(state.idx);
+    if (card) card.classList.toggle("news-past", !live);
+    if (chip) chip.textContent = live
+      ? (Number(n.srcIdx) + 1) + "번 투자 → " + (Number(n.turn) + 1) + "번 뒤"
+      : "지난 속보";
     const list = listStudents();
     const kindAt = s => ((s.invests || {})[n.srcIdx] || {}).kind || "skip";
     const holders = list.filter(s => kindAt(s) === n.asset);
@@ -578,7 +595,8 @@ const Live = (() => {
     const other = list.length - holders.length - skipped.length;
     const rows = ranked().filter(s => kindAt(s) === n.asset);
     box.innerHTML =
-      '<div class="news-h">📰 ' + esc(n.t) + "</div>" +
+      '<div class="news-h">' + (live ? "" : '<span class="past-tag">지난 속보</span>') + "📰 " + esc(n.t) + "</div>" +
+      (live ? "" : '<p class="count" style="text-align:left;margin-top:4px">' + (Number(n.turn) + 1) + "번 문제에서 이미 반영이 끝난 속보예요. 다음 속보는 투자 뒤 2~3문항 뒤에 도착합니다.</p>") +
       '<p class="sub" style="margin-top:4px">' + esc(n.x) + "</p>" +
       '<div class="news-line">' +
         '<div>' + ASSET_NAME[n.asset] + ' 투자 <b>' + holders.length + '명</b> → 1인당 <b class="' +
@@ -687,7 +705,8 @@ const Live = (() => {
           const opt = el("option", null, NUM[oi] + " " + (o || "").slice(0, 24));
           opt.value = String(oi); selAns.appendChild(opt);
         });
-        selAns.value = String(Math.min(Number(q.answer) || 0, Math.max(0, (q.opts || []).length - 1)));
+        const emptyAns = el("option", null, "정답 선택"); emptyAns.value = ""; selAns.insertBefore(emptyAns, selAns.firstChild);
+        selAns.value = !q._warn && validChoice(q) ? String(q.answer) : "";
         aw.appendChild(lab); aw.appendChild(selAns);
         card.appendChild(aw);
       }
@@ -708,12 +727,12 @@ const Live = (() => {
         if (!t.dataset || !t.dataset.field) return;
         const f = t.dataset.field, qq = editList[i];
         if (f === "opt"){ qq.opts[t.dataset.oi] = t.value; }
-        else if (f === "answer"){ qq.answer = Number(t.value); }
-        else if (f === "accept"){ qq.accept = t.value.split(",").map(x => x.trim()).filter(Boolean); }
+        else if (f === "answer"){ qq.answer = t.value === "" ? null : Number(t.value); qq._warn = !validChoice(qq); card.querySelector(".qe-head .chip")?.classList.toggle("hidden", !qq._warn); }
+        else if (f === "accept"){ qq.accept = splitAccepted(t.value); qq._warn = !qq.accept.length; card.querySelector(".qe-head .chip")?.classList.toggle("hidden", !qq._warn); }
         else if (f === "type"){
           qq.type = t.value;
           if (qq.type === "mc" && (!qq.opts || qq.opts.length < 2)) qq.opts = ["", "", "", ""];
-          if (qq.type === "mc" && !qq.answer) qq.answer = 0;
+          qq._warn = true; qq.answer = null;
           if (qq.type === "short" && (!qq.accept || !qq.accept.length)) qq.accept = [];
           renderEditList();
         }
@@ -734,31 +753,38 @@ const Live = (() => {
   }
 
   function addQuestion(){
-    editList.push({ topic:"일반", type:"mc", q:"", opts:["","","",""], answer:0, explain:"" });
+    editList.push({ topic:"일반", type:"mc", q:"", opts:["","","",""], answer:null, _warn:true, explain:"" });
     renderEditList();
   }
 
   async function saveQuestions(){
-    const clean = editList.map(q => {
-      const o = {
-        topic: q.topic || "일반",
-        type: q.type === "short" ? "short" : "mc",
-        q: (q.q || "").trim(),
-        explain: (q.explain || "").trim()
-      };
-      if (o.type === "short"){ o.accept = (q.accept || []).map(s => String(s).trim()).filter(Boolean); }
-      else { o.opts = (q.opts || []).map(s => String(s).trim()); o.answer = Number(q.answer) || 0; }
-      return o;
-    }).filter(q => q.q && (q.type === "short" ? (q.accept || []).length : (q.opts || []).filter(Boolean).length >= 2));
-
-    if (!clean.length){ toast("저장할 문항이 없습니다. 문제와 보기를 채워 주세요."); return; }
-    if (clean.length !== editList.length) toast("내용이 비어 있는 문항 " + (editList.length - clean.length) + "개는 제외했습니다.");
-    await refs.questions.set(clean);
-    await roomRef.update({ "meta/questionCount": clean.length, "state/qCount": clean.length });
-    editing = false;
-    showTeacherView("lobby");
-    renderTeacherMeta();
-    toast(clean.length + "문항을 저장했습니다.");
+    if (!state || state.status !== "lobby") { toast("대기실에서만 문항을 저장할 수 있어요."); return; }
+    if (!editList.length) { toast("저장할 문항이 없습니다."); return; }
+    const bad = editList.flatMap((q,i) => {
+      const valid = q.q?.trim() && !q._warn && (q.type === "short"
+        ? q.accept?.some(x=>String(x).trim()) : q.opts?.length >= 2 && q.opts.every(x=>String(x).trim()) && validChoice(q));
+      return valid ? [] : [i+1];
+    });
+    if (bad.length) {
+      const message = "저장 전 " + bad.slice(0,10).join(", ") + "번" + (bad.length > 10 ? " 등 " + bad.length + "개" : "") + "의 문제·보기·정답을 확인해 주세요.";
+      E("pdf-status").textContent = message; toast(message); return;
+    }
+    const clean = editList.map(q => ({
+      topic:q.topic || "일반", type:q.type, q:q.q.trim(), explain:(q.explain || "").trim(),
+      ...(q.type === "short" ? {accept:q.accept.map(s=>String(s).trim()).filter(Boolean)}
+        : {opts:q.opts.map(s=>String(s).trim()), answer:q.answer})
+    }));
+    const button = E("btn-edit-save");
+    if (button.disabled) return;
+    setBusy(button,true,"저장 중…");
+    try {
+      await roomRef.update({ questions:clean, "meta/questionCount":clean.length, "state/qCount":clean.length });
+      editing = false;
+      showTeacherView("lobby");
+      renderTeacherMeta();
+      toast(clean.length + "문항을 저장했습니다. 모든 참가자에게 같은 순서로 출제됩니다.");
+    } catch (err) { E("pdf-status").textContent = "저장 실패: 연결을 확인한 뒤 다시 시도해 주세요."; }
+    finally { setBusy(button,false,"저장하고 대기실로"); }
   }
 
   /* ---------- PDF 파싱 ---------- */
@@ -766,7 +792,7 @@ const Live = (() => {
     if (!window.pdfjsLib) throw new Error("PDF 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.");
     const data = await file.arrayBuffer();
     const pdf = await pdfjsLib.getDocument({
-      data, cMapUrl: CMAP_URL, cMapPacked: true, standardFontDataUrl: FONTS_URL, useSystemFonts: true
+      data, isEvalSupported: false, cMapUrl: CMAP_URL, cMapPacked: true, standardFontDataUrl: FONTS_URL, useSystemFonts: true
     }).promise;
     const lines = [];
     for (let p = 1; p <= pdf.numPages; p++){
@@ -794,97 +820,100 @@ const Live = (() => {
     return lines;
   }
 
-  function parseQuestionsFromLines(lines){
-    const out = [];
-    let cur = null;
-    const qStart = /^\s*(?:문\s*)?(\d{1,2})\s*[\.\)\:]\s*(.*)$/;
-    lines.forEach(line => {
-      const m = line.match(qStart);
-      const looksOption = /^\s*(?:[①②③④⑤⑥]|\(?[1-4]\))\s*\S/.test(line);
-      if (m && !looksOption && m[2] && m[2].length > 3){
-        if (cur) out.push(cur);
-        cur = { num: m[1], lines: [m[2]] };
-      } else if (cur){
-        if (/^\s*(?:페이지|page)\s*\d+/i.test(line)) return;
-        cur.lines.push(line);
-      }
-    });
-    if (cur) out.push(cur);
-
-    return out.map(b => parseBlock(b)).filter(Boolean);
+  function validChoice(q) {
+    return Number.isInteger(q.answer) && q.answer >= 0 && q.answer < (q.opts || []).length && !!String(q.opts[q.answer] || "").trim();
   }
 
-  function parseBlock(b){
-    let text = b.lines.join("\n");
-    let answerText = "";
-    /* 정답 줄 또는 문장 끝의 정답 표기 */
-    text = text.replace(/(?:^|\n)\s*(?:정\s*답|답)\s*[:：]?\s*([^\n]*)/g, (m, a) => {
-      if (!answerText) answerText = (a || "").trim();
-      return "\n";
+  function splitAccepted(text) {
+    return String(text || "").replace(/(\d),(?=\d{3}(?:\D|$))/g,"$1").split(/[,/·、]/).map(x=>x.trim()).filter(Boolean);
+  }
+
+  function shuffled(items, random = Math.random) {
+    const xs = items.slice();
+    for (let i = xs.length-1; i>0; --i) {
+      const j = Math.floor(random() * (i+1));
+      [xs[i], xs[j]] = [xs[j], xs[i]];
+    }
+    return xs;
+  }
+
+  function shuffleDeck(input, random = Math.random) {
+    return shuffled(input,random).map(q => {
+      if (q.type === "short") return {...q, accept:(q.accept || []).slice()};
+      const pairs = shuffled((q.opts || []).map((text,id)=>({text,id})),random);
+      return {...q, opts:pairs.map(x=>x.text), answer:!q._warn && validChoice(q) ? pairs.findIndex(x=>x.id===q.answer) : null};
     });
-    if (!answerText){
-      const inline = text.match(/정\s*답\s*[:：]\s*([^\n]*)/);
-      if (inline) answerText = inline[1].trim();
-    }
+  }
 
-    const present = NUM.filter(m => text.includes(m));
-    let qtext = text, opts = [];
-    if (present.length >= 2){
-      const parts = text.split(/(?=[①②③④⑤⑥])/);
-      qtext = parts[0];
-      opts = parts.slice(1).map(p => p.replace(/^[①②③④⑤⑥]\s*/, "").replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 6);
-    } else {
-      const ls = text.split("\n").map(s => s.trim()).filter(Boolean);
-      const found = [];
-      ls.forEach((l, i) => {
-        const m = l.match(/^(?:\(?([1-4])\)|[1-4]\))\s*(.+)$/);
-        if (m && m[2] && m[2].length > 0) found.push({ i, t: m[2] });
-      });
-      if (found.length >= 2){
-        qtext = ls.slice(0, found[0].i).join(" ");
-        opts = found.map(x => x.t).slice(0, 4);
-      } else {
-        qtext = ls.join(" ");
-      }
+  function parseQuestionsFromLines(lines){
+    const rows = [], keys = new Map();
+    let cur = null, section = "", inKey = false;
+    function flush(){
+      if (!cur) return;
+      if (cur.key) {
+        const id=cur.section + "\u0000" + cur.num;
+        keys.set(id, keys.has(id) ? null : cur);
+      } else rows.push(cur);
+      cur=null;
     }
-    qtext = qtext.replace(/\s+/g, " ").replace(/^\s*(?:문\s*)?\d{1,2}\s*[\.\)\:]\s*/, "").trim();
-    if (!qtext) return null;
-
-    let topic = "일반";
-    const tm = qtext.match(/^[\[\(【]?\s*(주식|신용|보험|일반)\s*[\]\)】]?\s*/);
-    if (tm){ topic = tm[1]; qtext = qtext.slice(tm[0].length).trim(); }
-
-    const isMc = opts.length >= 2;
-    let q = {
-      topic, type: isMc ? "mc" : "short", q: qtext,
-      explain: "", _warn: !answerText
-    };
-    if (isMc){
-      q.opts = opts;
-      q.answer = 0;
-      if (answerText){
-        const ci = NUM.findIndex(m => answerText.includes(m));
-        if (ci >= 0) q.answer = Math.min(ci, opts.length - 1);
-        else {
-          const n = answerText.match(/[1-6]/);
-          if (n) q.answer = Math.min(parseInt(n[0], 10) - 1, opts.length - 1);
-          else {
-            const norm = normAnswer(answerText);
-            const ai = opts.findIndex(o => normAnswer(o) === norm || (norm.length > 1 && normAnswer(o).includes(norm)));
-            if (ai >= 0) q.answer = ai;
-            else q._warn = true;
-          }
-        }
-      }
-    } else {
-      q.accept = answerText ? answerText.split(/[,/·、]/).map(s => s.trim()).filter(Boolean) : [];
-      if (!q.accept.length) q.accept = [];
+    for (const val of lines) {
+      const line = String(val).trim();
+      if (!line || /^\s*(?:<PARSED TEXT FOR PAGE|(?:page|페이지)\s*\d+|\d+\s*$)/i.test(line) || /^난이도\s*[상중하]\s*$/.test(line)) continue;
+      if (/정답\s*(?:및|과|·|\/)\s*해설|^\s*정답표\s*$/i.test(line)) { flush(); inKey = true; continue; }
+      if (/^뱅크타운\s*금융\s*퀴즈\s*$/.test(line)) continue;
+      const category=line.match(/^(.+?)\s*\|\s*\d+\s*문항\s*$/);
+      if (category) { flush(); section=category[1].replace(/\s+/g,""); continue; }
+      const m=line.match(/^(?:문\s*)?(\d{1,3})\s*[.．:：]\s*(\S.*)$/);
+      if (m) { flush(); cur={num:Number(m[1]), section, key:inKey, lines:[m[2]]}; }
+      else if (cur) cur.lines.push(line);
     }
-    return q;
+    flush();
+    return rows.map(b=>parseBlock(b,keys.get(b.section+"\u0000"+b.num))).filter(Boolean);
+  }
+
+  function parseBlock(b, key){
+    const raw=b.lines.join("\n");
+    const ans=raw.match(/(?:^|\n)\s*(?:정\s*답|답)\s*[:：]\s*([^\n]*)(?:\n|$)/) || raw.match(/(?:^|\n)\s*정\s*답\s+([①②③④⑤⑥]|[1-6](?:번)?)(?:\s|$)/) || raw.match(/[ \t]+정\s*답\s*[:：]\s*([^\n]+)(?:\n|$)/);
+    const exp=raw.match(/(?:^|\n)\s*해\s*설\s*[:：]\s*([\s\S]*)$/);
+    const body=raw.slice(0,Math.min(ans?.index ?? raw.length,exp?.index ?? raw.length));
+    const choice = /(^|\s)([①②③④⑤⑥]|\([1-6]\)|[1-6]\))\s*(?=\S)/g;
+    const all = [...body.matchAll(choice)];
+    const markers = [];
+    for (const m of all) {
+      const value=NUM.includes(m[2]) ? NUM.indexOf(m[2])+1 : Number(m[2].match(/\d/)[0]);
+      if (value===markers.length+1) markers.push(m);
+    }
+    const hasChoices=markers.length >= 2;
+    const opts=hasChoices ? markers.map((m,i)=>body.slice(m.index+m[0].length,markers[i+1]?.index ?? body.length).replace(/\s+/g," ").trim()) : [];
+    let q=body.slice(0,hasChoices ? markers[0].index : body.length).replace(/\s+/g," ").trim();
+    if (!q) return null;
+    let topic="일반";
+    const tm=q.match(/^[\[\(【]\s*(주식|신용|보험|일반)\s*[\]\)】]\s*/);
+    if (tm){ topic=tm[1]; q=q.slice(tm[0].length); }
+    const answerText=(ans?.[1] || key?.lines[0] || "").trim();
+    const explain=(exp?.[1] || key?.lines.slice(1).join(" ") || "").replace(/\s+/g," ").trim();
+    if (!hasChoices) {
+      const accept=splitAccepted(answerText);
+      return {topic,type:"short",q,explain,accept,_warn:!accept.length};
+    }
+    const n=normAnswer(answerText);
+    const exact=opts.flatMap((o,i)=>n && normAnswer(o)===n ? [i] : []);
+    // In text answer keys, O/X may omit the label and long choices may wrap.
+    const matched=exact.length ? exact : opts.flatMap((o,i)=>{
+      const on=normAnswer(o);
+      return (/^[ox]$/i.test(n) && new RegExp("^"+n+"(?:\\s*\\(|$)","i").test(o.trim())) ||
+        (n.length>=24 && on.startsWith(n)) ? [i] : [];
+    });
+    const om=answerText.match(/^\s*([①②③④⑤⑥])/) || answerText.match(/^\s*([1-6])\s*(?:번|[.)：:]|$)/);
+    const ix=om ? (NUM.includes(om[1]) ? NUM.indexOf(om[1]) : Number(om[1])-1) : -1;
+    const answer=matched.length===1 ? matched[0] : matched.length===0 && ix>=0 && ix<opts.length ? ix : null;
+    return {topic,type:"mc",q,explain,opts,answer,_warn:answer===null || opts.some(o=>!o)};
   }
 
   async function handlePdf(file){
-    const status = E("pdf-status");
+    const status = E("pdf-status"), parseButton=E("btn-pdf-parse"), saveButton=E("btn-edit-save");
+    if (parseButton.disabled || saveButton.disabled) return;
+    parseButton.disabled=true; saveButton.disabled=true; E("pdf-file").disabled=true;
     status.innerHTML = '<span class="spin"></span> PDF를 읽는 중…';
     try {
       const lines = await pdfToLines(file);
@@ -893,15 +922,15 @@ const Live = (() => {
       if (!parsed.length){
         throw new Error("문항 형식(1. 문제 … ①보기 ②보기 …)을 찾지 못했습니다. 아래에서 직접 추가해 주세요.");
       }
-      editList = parsed;
+      editList = shuffleDeck(parsed);
       renderEditList();
       const warn = parsed.filter(p => p._warn).length;
-      status.textContent = parsed.length + "문항을 찾았습니다" + (warn ? " · 정답 미확인 " + warn + "개(직접 확인해 주세요)" : "") + ".";
+      status.textContent = parsed.length + "문항 · 문항과 객관식 보기를 섞었습니다." + (warn ? " 정답 미확인 " + warn + "개는 선택한 뒤 저장해 주세요." : " 확인 후 저장해 주세요.");
       toast(parsed.length + "문항을 불러왔습니다. 저장 전에 확인해 주세요.");
     } catch (err){
       status.textContent = "PDF 읽기 실패: " + (err && err.message ? err.message : err);
       toast("PDF를 읽지 못했습니다.");
-    }
+    } finally { parseButton.disabled=false; saveButton.disabled=false; E("pdf-file").disabled=false; }
   }
 
   /* ============================ 학생: 입장 ============================ */
@@ -1520,11 +1549,13 @@ const Live = (() => {
     E("btn-edit-cancel").addEventListener("click", () => { editing = false; showTeacherView("lobby"); });
     E("btn-edit-save").addEventListener("click", () => saveQuestions());
     E("btn-add-q").addEventListener("click", addQuestion);
+    E("btn-shuffle-q").addEventListener("click", () => { editList=shuffleDeck(editList); renderEditList(); E("pdf-status").textContent="문항과 객관식 보기를 다시 섞었습니다. 확인 후 저장해 주세요."; });
     E("btn-load-default").addEventListener("click", () => {
       editList = DEFAULT_QUESTIONS.map(q => Object.assign({}, q));
       renderEditList();
       toast("기본 10문항을 불러왔습니다.");
     });
+    E("pdf-file").addEventListener("change", () => { const f=E("pdf-file").files[0]; if (f) handlePdf(f); });
     E("btn-pdf-parse").addEventListener("click", () => {
       const f = E("pdf-file").files[0];
       if (!f){ toast("PDF 파일을 먼저 선택해 주세요."); return; }

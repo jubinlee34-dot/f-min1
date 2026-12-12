@@ -29,8 +29,8 @@ const DEFAULT_QUESTIONS = [
     explain:"예금자보호제도는 금융회사가 영업정지나 파산 등으로 예금을 지급하지 못할 때 일정 한도까지 보호하는 제도입니다." },
   { topic:"일반", type:"short", q:"이자에 이자가 붙어 돈이 불어나는 방식을 두 글자로 쓰세요.",
     accept:["복리"], explain:"원금에 붙은 이자에도 다시 이자가 붙는 방식이 복리입니다." },
-  { topic:"일반", type:"short", q:"예금자보호 한도는 1인당 얼마까지인가요? 숫자와 단위를 함께 쓰세요. (예: 5,000만원)",
-    accept:["5,000만원","5000만원","5,000만 원","5000만 원","오천만원"], explain:"예금자보호 한도는 1인당 5,000만원까지입니다." }
+  { topic:"일반", type:"short", q:"2025년 9월 1일 이후, 보호대상 예금은 금융회사 한 곳에서 1인당 얼마까지 보호되나요? 숫자와 단위를 함께 쓰세요.",
+    accept:["1억 원","일억 원","1억","일억","10000만원","10000만","100000000원"], explain:"금융회사별로 1인당 보호대상 예금의 원금과 소정의 이자를 합해 1억 원까지 보호돼요." }
 ];
 
 /* 이벤트 카드 — 투자를 선택한 학생에게만 열린다. 폭은 ±1,000~2,000원으로 작게(퀴즈가 중심) */
@@ -44,8 +44,8 @@ const EVENTS = [
 ];
 
 /* 칭호 — 실제 10문항 자산 분포(시작 1만 · 만점 약 8.7만)에 맞춘 임계값.
-   퀴즈를 잘 푼 1등이 투자·속보 운까지 받으면 👑 금융왕(10만원)에 닿는다. */
-const TITLES = [[0,"🌱 금융 새내기"],[25000,"💰 저축 실천가"],[50000,"💼 직장인"],[75000,"📈 투자자"],[100000,"👑 금융왕"]];
+   퀴즈를 잘 푼 1등이 투자·속보 운까지 받으면 👑 금융왕(9만원)에 닿는다. */
+const TITLES = [[0,"🌱 금융 새내기"],[25000,"💰 저축 실천가"],[50000,"💼 직장인"],[75000,"📈 투자자"],[90000,"👑 금융왕"]];
 
 const CHARACTERS = [
   { id:"fox",   e:"🦊", n:"여우 투자자" },
@@ -83,7 +83,7 @@ const titleFor = a => { let t = TITLES[0][1]; for (const [min,name] of TITLES) i
 const charById = id => CHARACTERS.find(c => c.id === id) || CHARACTERS[0];
 const speedBonus = rem => Math.max(0, Math.min(2000, Math.round(2000 * Math.max(0,rem) / QUESTION_SECONDS / 100) * 100));
 
-function normAnswer(s){ return String(s == null ? "" : s).replace(/\s+/g, "").replace(/[()（）]/g, "").toLowerCase(); }
+function normAnswer(s){ return String(s == null ? "" : s).replace(/\s+/g, "").replace(/[()（）]/g, "").replace(/(\d),(?=\d)/g, "$1").toLowerCase(); }
 function isCorrect(q, userAnswer){
   if (q.type === "short" || q.type === "sa") {
     const u = normAnswer(userAnswer);
@@ -166,7 +166,7 @@ function newsSourceAt(plan, idx){
 /* 칭호 안내 문구 — 결과 화면 공용 */
 function titleMessage(a){
   const t = titleFor(a);
-  if (t.indexOf("👑") >= 0) return "👑 금융왕 등극! 퀴즈 실력에 투자·속보 판단까지 더해 10만원을 넘었어요.";
+  if (t.indexOf("👑") >= 0) return "👑 금융왕 등극! 퀴즈 실력에 투자·속보 판단까지 더해 9만원을 넘었어요.";
   if (t.indexOf("📈") >= 0) return "📈 투자자까지 성장했어요! 조금만 더 모으면 금융왕이에요.";
   if (t.indexOf("💼") >= 0) return "💼 직장인 단계예요. 꾸준히 모으면 더 커져요.";
   if (t.indexOf("💰") >= 0) return "💰 저축 실천가예요. 좋은 습관이 쌓이고 있어요.";

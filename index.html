@@ -134,10 +134,10 @@
     <div id="t-view-edit" class="hidden">
       <div class="card">
         <div class="card-head"><h2>📄 PDF 문제지 업로드</h2><span class="chip" id="pdf-chip">선택 사항</span></div>
-        <p class="sub" style="margin-top:2px">문제지 PDF에서 문항·보기·정답을 자동으로 뽑아 옵니다. 뽑은 뒤 아래에서 직접 고칠 수 있어요.</p>
+        <p class="sub" style="margin-top:2px">문제지 PDF에서 문항·보기·정답을 자동으로 뽑아 옵니다. 문항과 객관식 보기는 자동으로 섞입니다. 아래에서 정답을 확인하고 저장하면 모두에게 같은 순서로 나와요.</p>
         <input type="file" id="pdf-file" accept="application/pdf,.pdf" style="margin-top:12px;font-size:14px">
         <div class="row" style="margin-top:10px">
-          <button class="btn btn-ghost btn-sm" id="btn-pdf-parse" style="flex:1">PDF 읽기</button>
+          <button class="btn btn-ghost btn-sm" id="btn-pdf-parse" style="flex:1">PDF 읽기 · 셔플</button>
           <button class="btn btn-ghost btn-sm" id="btn-load-default" style="flex:1">기본 10문항 불러오기</button>
         </div>
         <p class="count" id="pdf-status" style="text-align:left"></p>
@@ -147,6 +147,7 @@
       <div class="card">
         <div class="card-head"><h2>문항 목록</h2><span class="chip" id="edit-count">10문항</span></div>
         <div id="q-list"></div>
+        <button class="btn btn-ghost btn-sm" id="btn-shuffle-q" style="margin-top:12px;width:100%">🔀 문항·보기 다시 섞기</button>
         <button class="btn btn-ghost btn-sm" id="btn-add-q" style="margin-top:12px;width:100%">＋ 문항 추가</button>
         <div class="row" style="margin-top:14px">
           <button class="btn btn-ghost btn-sm" id="btn-edit-cancel" style="flex:1">취소</button>
@@ -392,7 +393,7 @@
       <div class="stat"><span>🛡️ 파워업</span><b>2연속 정답 → 방패 · 3연속 정답 → 더블머니</b></div>
       <div class="stat"><span>📈 투자 · 이벤트</span><b>3·6·9번 뒤 투자 선택(건너뛰면 변동 0원) + 이벤트 카드</b></div>
       <div class="stat"><span>📰 속보 뉴스</span><b>투자 2~3문항 뒤, 그 자산 보유자에게만 손익</b></div>
-      <div class="stat"><span>👑 칭호</span><b>2.5만 저축 실천가 · 5만 직장인 · 7.5만 투자자 · 10만 금융왕</b></div>
+      <div class="stat"><span>👑 칭호</span><b>2.5만 저축 실천가 · 5만 직장인 · 7.5만 투자자 · 9만 금융왕</b></div>
     </div>
   </div>
 </section>
