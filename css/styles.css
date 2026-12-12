@@ -349,3 +349,23 @@ html[data-theme="dark"] .banner.ok{background:#17301f;color:#a9e8c4}
 .kv{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:6px 0}
 .kv b{text-align:right}
 html[data-theme="dark"] .opt.correct{background:#17301f}
+
+/* 강사 대시보드 — 레이스 순위만 크게 (5초 주기 갱신) */
+.rank-card{margin-top:12px}
+.rank-note{font-size:12px;color:var(--muted);margin-top:2px;line-height:1.5}
+.lb.rank-big li{font-size:19px;padding:12px 6px;gap:12px}
+.lb.rank-big .pos{width:34px;font-size:20px}
+.lb.rank-big .e{font-size:28px;line-height:1}
+.lb.rank-big .am{font-size:18px;font-variant-numeric:tabular-nums}
+.lb .dl{width:44px;flex-shrink:0;text-align:center;font-size:13px;font-weight:900;font-variant-numeric:tabular-nums}
+.lb .dl.up{color:var(--green)}
+.lb .dl.down{color:var(--red)}
+.lb .dl.same{color:var(--muted)}
+.lb .dl.new{color:#c98a00;font-size:11px}
+#screen-teacher.live-mode .rank-card{padding:12px 14px}
+@media(max-width:620px){
+  .lb.rank-big li{font-size:16px;padding:10px 4px;gap:8px}
+  .lb.rank-big .e{font-size:23px}
+  .lb.rank-big .am{font-size:15px}
+  .lb .dl{width:38px}
+}

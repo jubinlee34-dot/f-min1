@@ -20,6 +20,7 @@ const Live = (() => {
   let meta = null;
 
   let driverTimer = null, tickTimer = null;
+  let rankTimer = null, rankPrev = {}, rankPrevInit = false, rankSessionKey = "";
   let editList = [];
   let editing = false;
 
@@ -82,6 +83,7 @@ const Live = (() => {
     unsubs.forEach(u => { try { u.r.off("value", u.cb); } catch(e){} });
     unsubs = [];
     if (driverTimer){ clearInterval(driverTimer); driverTimer = null; }
+    stopRankTicker();
   }
 
   function listStudents(){
@@ -216,7 +218,6 @@ const Live = (() => {
     if (driverTimer) clearInterval(driverTimer);
     driverTimer = setInterval(() => {
       if (role !== "teacher" || !state) return;
-      renderTeacherTimer();
       if (state.status !== "playing") return;
       const list = listStudents();
       if (list.length > 0 && list.every(isFinished)) endRace();   // 전원 완료 시 자동 종료
@@ -225,48 +226,6 @@ const Live = (() => {
 
   function studentProgress(s){ return (s && s.progress) || null; }
   function isFinished(s){ const p = studentProgress(s); return !!(p && p.finished); }
-  const PHASE_LABEL = {
-    lobby: "대기", ready: "시작 준비 중", question: "문제 풀이 중", explain: "해설 확인 중", powerup: "파워업 선택 중",
-    invest: "투자 선택 중", event: "이벤트 카드 확인 중", news: "📰 속보 확인 중", end: "완료"
-  };
-  function progressLabel(s){
-    const p = studentProgress(s);
-    if (!p) return "대기 중";
-    if (p.finished) return "🏁 완료";
-    const qn = Number(state && state.qCount) || questions.length || 10;
-    return (Number(p.idx) + 1) + "/" + qn + "번 · " + (PHASE_LABEL[p.phase] || p.phase || "진행 중");
-  }
-  function progressFraction(s){
-    const p = studentProgress(s);
-    if (!p) return 0;
-    if (p.finished) return 1;
-    const qn = Math.max(1, Number(state && state.qCount) || questions.length || 10);
-    const done = Number(p.idx) + (p.phase === "question" || p.phase === "ready" ? 0 : 1);
-    return Math.min(1, Math.max(0, done / qn));
-  }
-
-  function renderTeacherTimer(){
-    if (role !== "teacher" || !state) return;
-    const bar = E("t-timer"), fill = E("t-timer-fill"), txt = E("t-timer-txt");
-    if (!bar || !fill || !txt) return;
-    if (state.status !== "playing"){
-      bar.classList.add("hidden");
-      txt.classList.remove("low");
-      txt.textContent = "";
-      return;
-    }
-    const list = listStudents();
-    const done = list.filter(isFinished).length;
-    const elapsed = Math.max(0, Math.floor((Date.now() - Number(state.startedAt || Date.now())) / 1000));
-    const mm = Math.floor(elapsed / 60), ss = pad(elapsed % 60, 2);
-    bar.classList.remove("hidden");
-    bar.classList.remove("low");
-    const avg = list.length ? list.reduce((a, s) => a + progressFraction(s), 0) / list.length : 0;
-    fill.style.width = Math.round(avg * 100) + "%";
-    txt.classList.remove("low");
-    txt.textContent = "학생 개별 속도 진행 중 · 경과 " + mm + ":" + ss + " · 완료 " + done + " / " + list.length + "명";
-  }
-
   function setState(patch){
     return refs.state.update(patch);
   }
@@ -331,165 +290,92 @@ const Live = (() => {
     showTeacherView("live");
   }
 
-  /* ============================ 강사: 대시보드 렌더 (라이브 레이스 현황만) ============================ */
+  /* ============================ 강사: 대시보드 (레이스 순위만, 5초 주기) ============================
+     진행 중 화면은 순위 목록만 보여 준다. 순위는 5초마다 스냅샷으로 갱신하고,
+     직전 스냅샷과 비교한 변동(▲▼)을 함께 표시한다. 상세 정보는 종료 화면에서 본다. */
+  const RANK_TICK_MS = 5000;
+
+  function stopRankTicker(){
+    if (rankTimer){ clearInterval(rankTimer); rankTimer = null; }
+    rankPrev = {}; rankPrevInit = false; rankSessionKey = "";
+  }
+
+  function ensureRankTicker(){
+    if (rankTimer) return;
+    rankTimer = setInterval(() => {
+      if (role !== "teacher" || !state || state.status !== "playing") return;
+      renderRankBoard();
+    }, RANK_TICK_MS);
+  }
+
+  /* 순위 스냅샷 1회 렌더 — 5초 틱에서만 호출돼 화면 깜빡임을 막는다 */
+  function renderRankBoard(){
+    const board = E("t-rank-board");
+    if (!board) return;
+    const rk = ranked();
+    const cur = {};
+    board.innerHTML = "";
+    rk.forEach((st, i) => {
+      const rank = i + 1;
+      cur[st.sid] = rank;
+      const prev = rankPrev[st.sid];
+      let delta;
+      if (!rankPrevInit) delta = '<span class="dl same">−</span>';
+      else if (prev == null) delta = '<span class="dl new">NEW</span>';
+      else if (prev > rank) delta = '<span class="dl up">▲' + (prev - rank) + "</span>";
+      else if (prev < rank) delta = '<span class="dl down">▼' + (rank - prev) + "</span>";
+      else delta = '<span class="dl same">−</span>';
+      const c = charOf(st.char);
+      const li = el("li", i === 0 ? "top1" : "");
+      li.innerHTML =
+        '<span class="pos">' + rank + "</span>" + delta +
+        '<span class="e">' + c.e + "</span>" +
+        '<span class="nm">' + esc(c.n) + ' <span class="tag">' + esc(st.nick) + "</span>" +
+          (isFinished(st) ? ' <span class="tag">🏁 완료</span>' : "") + "</span>" +
+        '<span class="am">' + fmt(st.assets) + "</span>";
+      board.appendChild(li);
+    });
+    rankPrev = cur;
+    rankPrevInit = true;
+    const empty = E("t-rank-empty");
+    if (empty) empty.classList.toggle("hidden", rk.length > 0);
+  }
+
   function renderTeacherLive(){
     if (!role || role !== "teacher" || !state) return;
     const sub = E("t-room-sub");
     if (state.status === "lobby"){
+      stopRankTicker();
       if (sub) sub.textContent = "학생들이 참여 코드로 입장하기를 기다리는 중입니다.";
       showTeacherView(editing ? "edit" : "lobby"); renderTeacherMeta(); return;
     }
     if (state.status === "ended" || state.phase === "end"){
+      stopRankTicker();
       if (sub) sub.textContent = "레이스가 종료됐습니다. 최종 결과와 정답률 리포트를 확인하세요.";
       renderFinalBoard();
       showTeacherView("end");
       return;
     }
-    if (sub) sub.textContent = "학생들이 각자 속도로 문제를 풀고 있습니다. 아래에서 진행 상황을 확인하세요.";
+    if (sub) sub.textContent = "학생들이 각자 속도로 문제를 풀고 있습니다. 순위는 5초마다 갱신됩니다.";
     showTeacherView("live");
-    const s = state;
     const list = listStudents();
     const done = list.filter(isFinished).length;
-
-    E("t-live-head").textContent = "라이브 레이스 진행 중";
-    E("t-phase-pill").textContent = "완료 " + done + " / " + list.length + "명";
+    E("t-live-count").textContent = "완료 " + done + " / " + list.length + "명";
     E("t-answered").textContent = "진행 중 " + (list.length - done) + "명 · 완료 " + done + "명";
-    const prog = E("t-progress");
-    if (prog){
-      const avg = list.length ? list.reduce((a, x) => a + progressFraction(x), 0) / list.length : 0;
-      prog.style.width = Math.round(avg * 100) + "%";
+
+    /* 새 레이스(또는 재입장) 첫 진입에서만 즉시 1회 렌더하고, 이후에는 5초 틱으로만 갱신 */
+    const key = code + ":" + (state.startedAt || 0);
+    if (key !== rankSessionKey){
+      rankSessionKey = key;
+      rankPrev = {}; rankPrevInit = false;
+      renderRankBoard();
     }
-    renderTeacherTimer();
-    const nb = E("t-news-banner");
-    if (nb) nb.classList.add("hidden");
-
-    /* 문항별 제출 현황 — 학생마다 다른 문항을 풀고 있어 현재 문제 대신 집계를 보여 준다 */
-    E("t-q-tag").textContent = "문항별 제출 현황";
-    E("t-q-text").textContent = "학생마다 자기 속도로 풀고 있습니다.";
-    const box = E("t-q-opts");
-    box.innerHTML = "";
-    questionStats().forEach(st => {
-      const d = el("div", "opt", (st.idx + 1) + "번 · " + st.topic + " — 제출 " + st.submitted + "명 · 정답 " + st.correct + "명");
-      d.style.cursor = "default";
-      box.appendChild(d);
-    });
-    E("t-q-explain").classList.add("hidden");
-
-    const btn = E("btn-next-phase"), hint = E("t-next-hint");
-    if (btn) btn.classList.add("hidden");
-    if (hint) hint.textContent = "전원이 완료하면 자동으로 종료됩니다. 먼저 끝내려면 게임 종료를 누르세요.";
-
-    renderLeaderboard(E("t-leaderboard"), ranked(), { limit: 10, title: true, mapTotal: Number(s.qCount) || 10 });
-    E("t-rank-empty").classList.toggle("hidden", list.length > 0);
-    E("t-rank-count").textContent = list.length + "명";
-    E("t-live-count").textContent = list.length + "명";
-    renderStudentCards();
-    renderEventList();
-    renderTeacherNews();
+    ensureRankTicker();
   }
-
-  /* 강사: 학생 현황 — 순위순 + 현재 문제/진행 상태 + 자산·지도·칭호 */
-  function renderStudentCards(){
-    const grid = E("t-stu-grid");
-    if (!grid) return;
-    const rk = ranked();
-    grid.innerHTML = "";
-    rk.forEach((s, i) => {
-      const c = charOf(s.char);
-      const p = studentProgress(s);
-      const finished = isFinished(s);
-      const d = el("div", "stu2" + (s.online === false ? " off" : "") + (finished ? " answered" : ""));
-      let mark = "";
-      if (finished) mark = "🏁";
-      else if (p && Number(s.answeredIdx) === Number(p.idx) && s.last) mark = s.last.ok ? "⭕" : (s.last.timeout ? "⏰" : "❌");
-      else if (Number(s.streak) >= 2) mark = "🔥" + s.streak;
-      const badges = [];
-      if (s.shield) badges.push("🛡️ 방패");
-      if (s.dbl) badges.push("✨ 더블머니");
-      if (Number(s.streak) >= 2) badges.push("🔥 " + s.streak + "연속");
-      const mapCells = Number(s.correct) || 0;
-      const mapTotal = Number(state && state.qCount) || 10;
-      const title = titleFor(s.assets);
-      const prog = progressLabel(s);
-      d.title = s.nick + " · " + prog + " · " + fmt(s.assets) + " · 지도 " + mapCells + "/" + mapTotal + "칸 · " + title +
-        " · 정답 " + mapCells + (badges.length ? " · " + badges.join(" · ") : "");
-      d.innerHTML =
-        '<span class="r">' + (i + 1) + "</span>" +
-        '<span class="e">' + c.e + "</span>" +
-        '<span class="nk">' + esc(s.nick) + "</span>" +
-        '<span class="mk">' + mark + "</span>" +
-        '<span class="meta"><span class="pg">' + esc(prog) + "</span></span>" +
-        '<span class="meta"><span class="as">' + fmt(s.assets) + "</span>" +
-        '<span class="mp">🗺 ' + mapCells + "/" + mapTotal + "칸</span>" +
-        '<span class="tt">' + esc(title) + "</span></span>";
-      grid.appendChild(d);
-    });
-    const empty = E("t-stu-empty");
-    if (empty) empty.classList.toggle("hidden", rk.length > 0);
-  }
-
-  /* 강사: 속보 반영 현황 — 속보는 학생별로 발동하므로 반영 기록을 집계해 보여 준다 */
-  function renderTeacherNews(){
-    const box = E("t-news-body");
-    if (!box) return;
-    const chip = E("t-news-chip");
-    const card = E("t-news-card");
-    if (card) card.classList.remove("news-past");
-    const groups = {};
-    listStudents().forEach(s => {
-      Object.keys(s.news || {}).forEach(k => {
-        const rec = s.news[k];
-        groups[k] = groups[k] || [];
-        groups[k].push({ s, rec });
-      });
-    });
-    const srcs = Object.keys(groups).sort((a, b) => Number(a) - Number(b));
-    const total = srcs.reduce((a, k) => a + groups[k].length, 0);
-    if (chip) chip.textContent = total ? "반영 " + total + "건" : "대기";
-    if (!srcs.length){
-      box.innerHTML = '<div class="empty">3·6·9번 투자 뒤 2~3문항 뒤에 학생별로 속보 뉴스가 도착합니다.<br>그때 보유 자산에 따라 +/−가 붙습니다.</div>';
-      return;
-    }
-    box.innerHTML = srcs.map(k => {
-      const rows = groups[k];
-      const sum = rows.reduce((a, r) => a + (Number(r.rec.delta) || 0), 0);
-      return '<div class="news-line"><div>' + (Number(k) + 1) + "번 투자 속보 · 반영 " + rows.length + "명 · 합계 " +
-        '<b class="' + (sum > 0 ? "plus" : sum < 0 ? "minus" : "zero") + '">' + (sum === 0 ? "0원" : fmtSigned(sum)) + "</b></div>" +
-        '<div class="news-list">' + rows.map(r => {
-          const dv = Number(r.rec.delta) || 0;
-          return '<span class="kv2">' + charOf(r.s.char).e + " " + esc(r.s.nick) + ' <b class="' +
-            (dv > 0 ? "plus" : dv < 0 ? "minus" : "zero") + '">' + (dv === 0 ? "0" : fmtSigned(dv)) + "</b></span>";
-        }).join("") + "</div></div>";
-    }).join("");
-  }
-
-  function renderEventList(){
-    const box = E("t-event-list");
-    if (!box) return;
-    const rows = [];
-    listStudents().forEach(s => {
-      Object.keys(s.events || {}).forEach(k => rows.push({ nick: s.nick, char: s.char, idx: Number(k), ev: s.events[k] }));
-    });
-    rows.sort((a, b) => (Number(b.ev.at) || 0) - (Number(a.ev.at) || 0));
-    E("t-ev-count").textContent = rows.length + "건";
-    if (!rows.length){
-      box.innerHTML = '<div class="empty">3·6·9번 문제 뒤 투자 단계에서 이벤트 카드가 열립니다.</div>';
-      return;
-    }
-    box.innerHTML = "";
-    rows.slice(0, 30).forEach(r => {
-      const c = charOf(r.char);
-      const d = el("div", "kv");
-      d.innerHTML = "<span>" + c.e + " " + esc(r.nick) + " · " + (r.idx + 1) + "번 뒤 · " + esc(r.ev.t || "") + "</span><b style=\"color:" +
-        (Number(r.ev.total) >= 0 ? "var(--green)" : "var(--red)") + "\">" + fmtSigned(Number(r.ev.total) || 0) + "</b>";
-      box.appendChild(d);
-    });
-  }
-
 
   function renderFinalBoard(){
     const rk = ranked();
-    renderLeaderboard(E("t-final-board"), rk, { title: true, mapTotal: Number(state && state.qCount) || 10 });
+    renderLeaderboard(E("t-final-board"), rk, { title: true, mapTotal: Number(state && state.qCount) || 10, correct: true });
     const n = rk.length;
     const doneN = rk.filter(isFinished).length;
     E("t-end-sub").textContent = n

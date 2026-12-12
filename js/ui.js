@@ -80,7 +80,8 @@ function renderLeaderboard(ol, ranked, opts){
       '<span class="e">' + c.e + "</span>" +
       '<span class="nm">' + esc(s.nick) + (opts.meSid && s.sid === opts.meSid ? " <span class=\"tag\">(나)</span>" : "") +
         (opts.title ? ' <span class="tt">' + esc(titleFor(s.assets)) + "</span>" : "") +
-        (opts.mapTotal ? ' <span class="mp">🗺 ' + (Number(s.correct) || 0) + "/" + Number(opts.mapTotal) + "칸</span>" : "") + "</span>" +
+        (opts.mapTotal ? ' <span class="mp">🗺 ' + (Number(s.correct) || 0) + "/" + Number(opts.mapTotal) + "칸</span>" : "") +
+        (opts.correct ? ' <span class="mp">⭕ 정답 ' + (Number(s.correct) || 0) + "개</span>" : "") + "</span>" +
       '<span class="am">' + fmt(s.assets) + "</span>";
     ol.appendChild(li);
   });

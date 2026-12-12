@@ -7,7 +7,7 @@
 <meta name="description" content="금융왕 키우기 — 30명 실시간 라이브 레이스 금융 퀴즈 게임 (강사·학생·1인 체험 모드)">
 <title>금융왕 키우기 — 라이브 레이스</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👑</text></svg>">
-<link rel="stylesheet" href="css/styles.css?v=20261212b">
+<link rel="stylesheet" href="css/styles.css?v=20261212c">
 </head>
 <body>
 
@@ -156,57 +156,19 @@
       </div>
     </div>
 
-    <!-- 진행 -->
+    <!-- 진행: 레이스 순위만 (5초마다 갱신) -->
     <div id="t-view-live" class="hidden">
-      <div class="card tight roster-card">
-        <div class="card-head"><h2>학생 현황 <span class="roster-hint">순위순 30명 한눈에</span></h2><span class="chip" id="t-live-count">0명</span></div>
-        <div class="stu2-grid" id="t-stu-grid"></div>
-        <div class="empty hidden" id="t-stu-empty">학생이 입장하면 순위가 표시됩니다.</div>
-        <p class="roster-legend">학생별 현재 문제·진행 상태 · 자산 · 🗺 지도 진행 칸 · 현재 칭호 표시 · 🏁 완료 · ⭕ 정답 / ❌ 오답 / ⏰ 시간 초과 · 🛡️ 방패 ✨ 더블머니 🔥 연속 정답 · 이름에 마우스를 올리면 상세</p>
-      </div>
-      <div class="console">
-        <div class="col">
-          <div class="card">
-            <div class="card-head">
-              <h2 id="t-live-head">라이브 레이스 진행 중</h2>
-              <span class="pill" id="t-phase-pill">진행 중</span>
-            </div>
-            <div class="banner warn news-banner hidden" id="t-news-banner"></div>
-            <div class="timer" id="t-timer"><i id="t-timer-fill"></i></div>
-            <div class="timer-txt" id="t-timer-txt">학생 개별 속도 진행 중</div>
-            <div class="progress-line"><i id="t-progress"></i></div>
-            <p class="count" id="t-answered">제출 0 / 0명</p>
-            <div class="divider"></div>
-            <div id="t-question-body">
-              <div class="q-tag" id="t-q-tag">주식</div>
-              <div class="q-text" id="t-q-text">문제가 표시됩니다.</div>
-              <div id="t-q-opts"></div>
-              <div class="note hidden" id="t-q-explain"></div>
-            </div>
-            <div class="row" style="margin-top:14px">
-              <button class="btn btn-gold btn-sm hidden" id="btn-next-phase" style="flex:2">다음으로 →</button>
-              <button class="btn btn-ghost btn-sm" id="btn-end-race" style="flex:1">게임 종료</button>
-            </div>
-            <p class="count" id="t-next-hint"></p>
-          </div>
-
-          <div class="card">
-            <div class="card-head"><h2>🏆 실시간 리더보드</h2><span class="chip" id="t-rank-count">0명</span></div>
-            <ol class="lb" id="t-leaderboard"></ol>
-            <div class="empty" id="t-rank-empty">학생이 입장하면 순위가 표시됩니다.</div>
-          </div>
+      <div class="card rank-card">
+        <div class="card-head"><h2>🏆 레이스 순위</h2><span class="chip" id="t-live-count">0명</span></div>
+        <p class="rank-note">순위는 5초마다 갱신됩니다. ▲▼는 5초 전 순위와 비교한 변동이에요. 상세 결과는 레이스가 끝나면 나옵니다.</p>
+        <ol class="lb rank-big" id="t-rank-board"></ol>
+        <div class="empty hidden" id="t-rank-empty">학생이 입장하면 순위가 표시됩니다.</div>
+        <div class="divider"></div>
+        <div class="row" style="align-items:center">
+          <p class="count" id="t-answered" style="flex:2;text-align:left;margin:0">진행 중 0명 · 완료 0명</p>
+          <button class="btn btn-ghost btn-sm" id="btn-end-race" style="flex:1">게임 종료</button>
         </div>
-
-        <div class="col sticky">
-          <div class="card" id="t-news-card">
-            <div class="card-head"><h2>📰 속보 뉴스</h2><span class="chip" id="t-news-chip">대기</span></div>
-            <div id="t-news-body"><div class="empty">3·6·9번 투자 뒤 2~3문항 뒤에 속보 뉴스가 도착합니다.<br>그때 보유 자산에 따라 +/−가 붙습니다.</div></div>
-          </div>
-          <div class="card">
-            <div class="card-head"><h2>🎴 이벤트 카드 현황</h2><span class="chip" id="t-ev-count">0</span></div>
-            <div id="t-event-list"><div class="empty">3·6·9번 문제 뒤 투자 단계에서 이벤트 카드가 열립니다.</div></div>
-          </div>
-        </div>
+        <p class="count" id="t-next-hint">전원이 완료하면 자동으로 종료됩니다. 먼저 끝내려면 게임 종료를 누르세요.</p>
       </div>
     </div>
 
@@ -527,10 +489,10 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-database-compat.js"></script>
 <script src="https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
-<script src="js/data.js?v=20261212b"></script>
-<script src="js/ui.js?v=20261212b"></script>
-<script src="js/solo.js?v=20261212b"></script>
-<script src="js/live.js?v=20261212b"></script>
-<script src="js/app.js?v=20261212b"></script>
+<script src="js/data.js?v=20261212c"></script>
+<script src="js/ui.js?v=20261212c"></script>
+<script src="js/solo.js?v=20261212c"></script>
+<script src="js/live.js?v=20261212c"></script>
+<script src="js/app.js?v=20261212c"></script>
 </body>
 </html>
