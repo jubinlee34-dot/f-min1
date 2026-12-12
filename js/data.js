@@ -69,7 +69,6 @@ const POWERUP_SECONDS = 10;
 const INVEST_SECONDS = 15;
 const EVENT_SECONDS = 8;
 const NEWS_SECONDS = 12;           // 📰 속보 뉴스 단계 자동 진행 초
-const MIN_QUESTION_SECONDS = 20;   // 전원 제출해도 문제 단계 최소 20초 보장
 const INVEST_IDX = [2,5,8];        // 3·6·9번 문제 뒤 투자
 const NEWS_GAP = [2,3];            // 투자 2~3문항 뒤 속보
 const MAX_STUDENTS = 30;
@@ -171,6 +170,31 @@ function titleMessage(a){
   if (t.indexOf("💼") >= 0) return "💼 직장인 단계예요. 꾸준히 모으면 더 커져요.";
   if (t.indexOf("💰") >= 0) return "💰 저축 실천가예요. 좋은 습관이 쌓이고 있어요.";
   return "🌱 금융 새내기에서 시작했어요. 다시 도전하면 분명 더 커질 거예요!";
+}
+
+
+/* ===== 학생 개별 속도 단계 전이 판정 (순수 함수) =====
+   순서: 해설 → [파워업] → [속보] → [투자] → 다음 문제/종료 */
+function powerupKindFor(streak, shield, dbl){
+  if (streak === 2 && !shield) return "shield";
+  if (streak === 3 && !dbl) return "double";
+  return null;
+}
+function pendingNewsSrcFor(plan, idx, applied){
+  const src = newsSourceAt(plan, idx);
+  if (src == null || (applied && applied[src])) return null;
+  return src;
+}
+function phaseAfterNews(o){
+  if (INVEST_IDX.includes(o.idx) && !(o.invested && o.invested[o.idx] != null)) return "invest";
+  return o.idx + 1 >= o.qCount ? "end" : "next";
+}
+function phaseAfterPowerup(o){
+  return pendingNewsSrcFor(o.newsPlan, o.idx, o.newsApplied) != null ? "news" : phaseAfterNews(o);
+}
+function phaseAfterExplain(o){
+  if (powerupKindFor(o.streak, o.shield, o.dbl)) return "powerup";
+  return phaseAfterPowerup(o);
 }
 
 /* 순위: 자산 → 정답 수 → 먼저 입장 */

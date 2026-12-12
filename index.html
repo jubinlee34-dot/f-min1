@@ -17,7 +17,7 @@
     <div class="util"><button class="icon-btn" id="theme-btn" title="다크 모드 전환" aria-label="다크 모드 전환">🌙</button></div>
     <span class="badge">👑 금융 퀴즈 키우기 게임</span>
     <h1><span class="crown">👑</span> 금융왕 키우기</h1>
-    <p class="sub">퀴즈를 풀고, 자산을 키우고, 금융왕에 도전해요.<br>한 반 최대 30명이 <b>동시에 출발</b>하는 라이브 레이스.</p>
+    <p class="sub">퀴즈를 풀고, 자산을 키우고, 금융왕에 도전해요.<br>한 반 최대 30명이 함께 출발해 <b>각자 속도로</b> 달리는 라이브 레이스.</p>
     <div class="hero-stats">
       <span class="chip gold">10문항 · 약 10~15분</span>
       <span class="chip">시작 자산 1만 원</span>
@@ -30,7 +30,7 @@
 
     <button class="mode-card" data-go="teacher">
       <span class="mode-icon">👩‍🏫</span>
-      <span class="mode-body"><b>강사 모드</b><small>라이브 방 만들기 · 기존 세션 들어가기<br>PDF 문제지 업로드, 실시간 진행 제어</small></span>
+      <span class="mode-body"><b>강사 모드</b><small>라이브 방 만들기 · 기존 세션 들어가기<br>PDF 문제지 업로드, 진행 상황 모니터링</small></span>
       <span class="mode-arrow">›</span>
     </button>
 
@@ -48,7 +48,7 @@
 
     <div class="note">
       💡 <b>수업 활용:</b> 강사가 방을 만들면 6자리 참여 코드가 나옵니다. 학생은 코드와 닉네임, 캐릭터를 고르고 입장한 뒤
-      강사의 시작 신호에 맞춰 30초 동시 타이머로 10문항을 달립니다. 순위는 퀴즈 실력이 중심이고, 속도 보너스·투자 선택·이벤트 카드·속보 뉴스가 더해집니다.<br>해설 단계는 자동으로 넘어가지 않아 <b>강사가 보충 설명을 마치고 직접 넘길 수 있어요</b>. 투자 2~3문항 뒤에는 고른 자산에만 붙는 <b>📰 속보 뉴스</b>가 도착합니다.
+      강사의 시작 신호에 맞춰 각자 속도로, 문항당 30초 타이머로 10문항을 달립니다. 순위는 퀴즈 실력이 중심이고, 속도 보너스·투자 선택·이벤트 카드·속보 뉴스가 더해집니다.<br>해설은 학생이 읽고 <b>직접 다음으로 넘어갑니다</b>. 강사는 대시보드에서 학생별 진행 상황을 보며 시작과 종료를 제어해요. 투자 2~3문항 뒤에는 고른 자산에만 붙는 <b>📰 속보 뉴스</b>가 도착합니다.
     </div>
     <p class="footer">금융왕 키우기 · 이티원 경제교육센터 2026 생성형 AI 활용 경제·금융교육 콘텐츠 공모 출품작<br>주제: 주식 · 신용 · 보험 · 일반 금융상식</p>
   </div>
@@ -162,18 +162,18 @@
         <div class="card-head"><h2>학생 현황 <span class="roster-hint">순위순 30명 한눈에</span></h2><span class="chip" id="t-live-count">0명</span></div>
         <div class="stu2-grid" id="t-stu-grid"></div>
         <div class="empty hidden" id="t-stu-empty">학생이 입장하면 순위가 표시됩니다.</div>
-        <p class="roster-legend">초록 테두리 = 이번 문제 제출 · ⭕ 정답 / ❌ 오답 / ⏰ 시간 초과 · 🛡️ 방패 ✨ 더블머니 🔥 연속 정답 · 이름에 마우스를 올리면 상세</p>
+        <p class="roster-legend">학생별 현재 문제·진행 상태 · 자산 · 🗺 지도 진행 칸 · 현재 칭호 표시 · 🏁 완료 · ⭕ 정답 / ❌ 오답 / ⏰ 시간 초과 · 🛡️ 방패 ✨ 더블머니 🔥 연속 정답 · 이름에 마우스를 올리면 상세</p>
       </div>
       <div class="console">
         <div class="col">
           <div class="card">
             <div class="card-head">
-              <h2 id="t-live-head">1번 문제</h2>
-              <span class="pill" id="t-phase-pill">문제 진행</span>
+              <h2 id="t-live-head">라이브 레이스 진행 중</h2>
+              <span class="pill" id="t-phase-pill">진행 중</span>
             </div>
             <div class="banner warn news-banner hidden" id="t-news-banner"></div>
             <div class="timer" id="t-timer"><i id="t-timer-fill"></i></div>
-            <div class="timer-txt" id="t-timer-txt">남은 시간 30초</div>
+            <div class="timer-txt" id="t-timer-txt">학생 개별 속도 진행 중</div>
             <div class="progress-line"><i id="t-progress"></i></div>
             <p class="count" id="t-answered">제출 0 / 0명</p>
             <div class="divider"></div>
@@ -184,7 +184,7 @@
               <div class="note hidden" id="t-q-explain"></div>
             </div>
             <div class="row" style="margin-top:14px">
-              <button class="btn btn-gold btn-sm" id="btn-next-phase" style="flex:2">다음으로 →</button>
+              <button class="btn btn-gold btn-sm hidden" id="btn-next-phase" style="flex:2">다음으로 →</button>
               <button class="btn btn-ghost btn-sm" id="btn-end-race" style="flex:1">게임 종료</button>
             </div>
             <p class="count" id="t-next-hint"></p>
@@ -223,6 +223,20 @@
         </div>
         <p class="count" id="t-end-hint"></p>
       </div>
+      <div class="card">
+        <div class="card-head"><h2>📊 정답률 리포트</h2><span class="chip" id="t-report-count">0명</span></div>
+        <p class="sub" style="margin-top:2px">정답률은 전체 참가 학생 기준입니다. 시간 초과·미제출은 오답으로 셉니다.</p>
+        <div class="divider"></div>
+        <h3 style="margin:6px 0">주제별 정답률</h3>
+        <div id="t-report-topics"></div>
+        <h3 style="margin:14px 0 6px">문항별 정답률</h3>
+        <div id="t-report-questions"></div>
+        <button class="btn btn-ghost btn-sm" id="btn-download-csv" style="margin-top:14px;width:100%">⬇️ 결과 CSV 다운로드</button>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>👑 칭호 기준표</h2></div>
+        <div id="t-title-table"></div>
+      </div>
     </div>
   </div>
 </section>
@@ -254,7 +268,7 @@
   <div class="wrap">
     <span class="badge">🎓 대기실</span>
     <h1 id="sl-title">입장 완료!</h1>
-    <p class="sub">선생님이 레이스를 시작하면 30초 타이머와 함께 문제가 열립니다.</p>
+    <p class="sub">선생님이 레이스를 시작하면 문항당 30초 타이머로, 내 속도에 맞춰 문제가 열립니다.</p>
 
     <div class="card" style="text-align:center">
       <div style="font-size:56px;line-height:1.1" id="sl-char">🦊</div>
@@ -301,6 +315,7 @@
         <button class="btn btn-gold" id="sp-short-btn">제출하기</button>
       </div>
       <div id="sp-q-explain" class="hidden"></div>
+      <button class="btn btn-gold hidden" id="sp-next-btn">다음 문제로 →</button>
       <div class="count hidden" id="sp-q-count"></div>
     </div>
 
@@ -331,11 +346,17 @@
       <div class="news-h" id="sp-news-title"></div>
       <p class="sub" id="sp-news-text"></p>
       <div class="news-impact" id="sp-news-impact"></div>
+      <button class="btn btn-gold" id="sp-news-next">다음으로 →</button>
       <div class="count" id="sp-news-count"></div>
     </div>
 
     <div class="card hidden" id="sp-card-wait">
       <div class="banner info" id="sp-wait-banner"><span class="spin"></span> <span id="sp-wait-text">다음 단계를 기다리는 중…</span></div>
+    </div>
+
+    <div class="card hidden" id="sp-card-past-news">
+      <div class="card-head"><h2>📰 지난 속보</h2></div>
+      <div id="sp-past-news-list"></div>
     </div>
 
     <div class="card" id="sp-card-rank">
@@ -358,9 +379,13 @@
       <p class="count" id="se-score"></p>
       <div class="divider"></div>
       <div class="kv"><span>내 순위</span><b id="se-rank">—</b></div>
+      <p class="count" id="se-note" style="text-align:left"></p>
       <div class="kv"><span>캐릭터</span><b id="se-char">🦊 여우 투자자</b></div>
       <div id="se-topics" style="margin-top:10px"></div>
       <p class="sub" style="margin-top:14px" id="se-msg"></p>
+      <div class="divider"></div>
+      <h3 style="margin:6px 0">👑 칭호 기준표</h3>
+      <div id="se-title-table"></div>
     </div>
     <div class="card">
       <div class="card-head"><h2>🏆 최종 순위</h2><span class="chip" id="se-board-count">0명</span></div>
