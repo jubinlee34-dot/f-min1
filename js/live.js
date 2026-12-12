@@ -595,8 +595,8 @@ const Live = (() => {
     const other = list.length - holders.length - skipped.length;
     const rows = ranked().filter(s => kindAt(s) === n.asset);
     box.innerHTML =
-      '<div class="news-h">' + (live ? "" : '<span class="past-tag">지난 속보</span>') + "📰 " + esc(n.t) + "</div>" +
-      (live ? "" : '<p class="count" style="text-align:left;margin-top:4px">' + (Number(n.turn) + 1) + "번 문제에서 이미 반영이 끝난 속보예요. 다음 속보는 투자 뒤 2~3문항 뒤에 도착합니다.</p>") +
+      '<div class="news-h">📰 ' + esc(n.t) + "</div>" +
+      (live ? "" : '<p class="count" style="text-align:left;margin-top:4px;font-weight:700">지난 속보 · ' + (Number(n.turn) + 1) + "번 문제에서 반영 완료 · 다음 속보는 투자 뒤 2~3문항 뒤</p>") +
       '<p class="sub" style="margin-top:4px">' + esc(n.x) + "</p>" +
       '<div class="news-line">' +
         '<div>' + ASSET_NAME[n.asset] + ' 투자 <b>' + holders.length + '명</b> → 1인당 <b class="' +

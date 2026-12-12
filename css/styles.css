@@ -241,7 +241,6 @@ html[data-theme="dark"] .stu2 .as{color:var(--gold2)}
 
 /* 📰 속보 뉴스 */
 .news-h{font-size:16px;font-weight:900;line-height:1.4;margin-top:6px;word-break:keep-all}
-.past-tag{display:inline-block;font-size:11px;font-weight:800;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 7px;margin-right:6px;vertical-align:middle}
 #t-news-card.news-past{border-color:var(--line);box-shadow:none}
 #t-news-card.news-past #t-news-body{opacity:.6}
 .news-impact{border-radius:12px;padding:10px 12px;margin-top:10px;font-size:14px;font-weight:800;line-height:1.5;background:var(--note);border:1.5px solid var(--line)}
