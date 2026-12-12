@@ -226,7 +226,7 @@ const Live = (() => {
   function studentProgress(s){ return (s && s.progress) || null; }
   function isFinished(s){ const p = studentProgress(s); return !!(p && p.finished); }
   const PHASE_LABEL = {
-    lobby: "대기", question: "문제 풀이 중", explain: "해설 확인 중", powerup: "파워업 선택 중",
+    lobby: "대기", ready: "시작 준비 중", question: "문제 풀이 중", explain: "해설 확인 중", powerup: "파워업 선택 중",
     invest: "투자 선택 중", event: "이벤트 카드 확인 중", news: "📰 속보 확인 중", end: "완료"
   };
   function progressLabel(s){
@@ -241,7 +241,7 @@ const Live = (() => {
     if (!p) return 0;
     if (p.finished) return 1;
     const qn = Math.max(1, Number(state && state.qCount) || questions.length || 10);
-    const done = Number(p.idx) + (p.phase === "question" ? 0 : 1);
+    const done = Number(p.idx) + (p.phase === "question" || p.phase === "ready" ? 0 : 1);
     return Math.min(1, Math.max(0, done / qn));
   }
 
@@ -1087,8 +1087,24 @@ const Live = (() => {
     } else {
       S.assets = START_ASSETS; S.correct = 0; S.streak = 0; S.shield = false; S.dbl = false;
       S.invested = {}; S.newsApplied = {}; S.topicStats = {};
-      enterQuestion(0);
+      enterReady();
     }
+  }
+
+  /* 시작 직후 준비 카운트다운 — 시작 신호 감지·화면 전환 지연이
+     첫 문제 제한 시간을 잡아먹지 않게, 카운트다운 뒤에 1번 타이머를 시작한다. */
+  function enterReady(deadlineAbs){
+    S.idx = 0;
+    S.pendingPowerup = null;
+    S.newsSrc = null;
+    S.phase = "ready";
+    S.phaseStartedAt = Date.now();
+    S.deadline = deadlineAbs && deadlineAbs > 0 ? deadlineAbs : Date.now() + READY_SECONDS * 1000;
+    showPhaseUI();
+    writeProgress();
+    updateHUD();
+    renderPastNews();
+    startTickLoop();
   }
 
   function resumeProgress(p, me){
@@ -1102,7 +1118,10 @@ const Live = (() => {
     }
     const remain = Math.max(0, (Number(p.deadline) || 0) - Date.now()) / 1000;
     const phase = p.phase || "question";
-    if (phase === "question"){
+    if (phase === "ready"){
+      if (remain > 0) enterReady(Number(p.deadline) || 0);
+      else enterQuestion(0);
+    } else if (phase === "question"){
       enterQuestion(S.idx, Number(p.deadline) || 0);
     } else if (phase === "explain"){
       beginQuestion(S.idx);
@@ -1361,6 +1380,12 @@ const Live = (() => {
     const nextBtn = E("sp-next-btn");
     if (nextBtn) nextBtn.classList.add("hidden");
 
+    if (phase === "ready"){
+      qCard.classList.add("hidden");
+      wait.classList.remove("hidden");
+      E("sp-wait-text").textContent = "🏁 곧 시작합니다! 준비하세요…";
+      return;
+    }
     if (phase === "question"){
       E("sp-timer-txt").classList.remove("low");
       return;
@@ -1643,6 +1668,7 @@ const Live = (() => {
 
   /* ---------- 타이머 (학생별) ---------- */
   const PHASE_SECONDS = {
+    ready: READY_SECONDS,
     question: QUESTION_SECONDS, powerup: POWERUP_SECONDS,
     invest: INVEST_SECONDS, event: EVENT_SECONDS, news: NEWS_SECONDS
   };
@@ -1666,10 +1692,14 @@ const Live = (() => {
       if (bar) bar.classList.remove("hidden");
       if (fill) fill.style.width = Math.min(100, Math.max(0, left / total * 100)) + "%";
       if (bar) bar.classList.toggle("low", left <= 10);
-      const label = phase === "question" ? "남은 시간 " : phase === "news" ? "속보 뉴스 " : "다음 단계까지 ";
+      const label = phase === "ready" ? "시작까지 " : phase === "question" ? "남은 시간 " : phase === "news" ? "속보 뉴스 " : "다음 단계까지 ";
       if (txt){ txt.textContent = label + left + "초"; txt.classList.toggle("low", left <= 10); }
 
-      if (phase === "question"){
+      if (phase === "ready"){
+        const wt = E("sp-wait-text");
+        if (wt) wt.textContent = "🏁 곧 시작합니다! 준비하세요… " + left;
+        if (S.deadline && Date.now() >= S.deadline) enterQuestion(0);
+      } else if (phase === "question"){
         const note = E("sp-q-count");
         if (note){
           if (S.resolvedIdx !== S.idx && left > 0 && left <= 5){

@@ -63,6 +63,7 @@ const CHARACTERS = [
 ];
 
 const START_ASSETS = 10000;
+const READY_SECONDS = 3;           // 레이스 시작 직후 첫 문제 전 준비 카운트다운
 const QUESTION_SECONDS = 30;
 const EXPLAIN_SECONDS = 10;        // 1인 체험판 해설 자동 진행 초
 const POWERUP_SECONDS = 10;

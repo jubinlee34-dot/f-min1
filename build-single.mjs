@@ -9,10 +9,10 @@ const out = process.argv[2] || "/workspace/downloads/금융왕-키우기-라이�
 
 let html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 
-html = html.replace(/<link rel="stylesheet" href="css\/styles\.css">\s*/,
+html = html.replace(/<link rel="stylesheet" href="css\/styles\.css(?:\?[^"]*)?">\s*/,
   () => "<style>\n" + fs.readFileSync(path.join(root, "css/styles.css"), "utf8") + "\n</style>\n");
 
-html = html.replace(/<script src="js\/([^"]+)"><\/script>\s*/g, (m, f) =>
+html = html.replace(/<script src="js\/([^"?]+)(?:\?[^"]*)?"><\/script>\s*/g, (m, f) =>
   "<script>\n" + fs.readFileSync(path.join(root, "js", f), "utf8") + "\n</script>\n");
 
 if (/<script src="js\//.test(html) || /href="css\//.test(html)) {
